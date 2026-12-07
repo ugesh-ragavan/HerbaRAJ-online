@@ -1,0 +1,1060 @@
+import 'dotenv/config';
+import express from 'express';
+import http from 'http';
+import path from 'path';
+import { fileURLToPath } from 'url';
+import { WebSocketServer, WebSocket } from 'ws';
+import {
+  GoogleGenAI,
+  Modality,
+  Type,
+  type FunctionDeclaration,
+  type LiveServerMessage,
+} from '@google/genai';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+const PORT = Number(process.env.PORT || 3000);
+const IS_PROD = process.env.NODE_ENV === 'production';
+
+// Shared server-side Gemini clients (dynamically refreshed if secret updates)
+function getApiKey(): string {
+  const customKeyName = Object.keys(process.env).find(
+    (k) => k.toLowerCase().replace(/-/g, '_') === 'herba_gemini_api_key' && Boolean(process.env[k]?.trim())
+  );
+  const raw =
+    (customKeyName ? process.env[customKeyName] : '') ||
+    process.env.GEMINI_API_KEY ||
+    '';
+  return raw
+    .trim()
+    .replace(/^['"]+|['"]+$/g, '')
+    .trim();
+}
+
+interface ClientBundle {
+  key: string;
+  ai: GoogleGenAI;
+  aiBeta: GoogleGenAI;
+  liveAi: GoogleGenAI;
+  ttsAi: GoogleGenAI;
+}
+
+let cachedClients: ClientBundle | null = null;
+
+function getClients(): ClientBundle {
+  const key = getApiKey();
+  if (cachedClients && cachedClients.key === key) {
+    return cachedClients;
+  }
+  const httpOptions = { headers: { 'User-Agent': 'aistudio-build' } };
+  cachedClients = {
+    key,
+    ai: new GoogleGenAI({ apiKey: key, httpOptions }),
+    aiBeta: new GoogleGenAI({ apiKey: key, apiVersion: 'v1beta', httpOptions }),
+    liveAi: new GoogleGenAI({ apiKey: key, apiVersion: 'v1beta', httpOptions }),
+    ttsAi: new GoogleGenAI({ apiKey: key, apiVersion: 'v1beta', httpOptions }),
+  };
+  return cachedClients;
+}
+
+const HERBA_TOOLS: FunctionDeclaration[] = [
+  {
+    name: 'list_or_search_customers',
+    description:
+      'List all customers or search customers by name, status, or goal. Only available in Coach/Assistant Mode (never in Customer Intro Mode).',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        query: { type: Type.STRING, description: 'Optional name, email, or keyword filter.' },
+        status: {
+          type: Type.STRING,
+          description: 'Optional status filter: new, active, follow-up-due, needs-support, paused, completed-goal.',
+        },
+      },
+    },
+  },
+  {
+    name: 'add_customer',
+    description: 'Create a new customer profile in the coach workspace.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        name: { type: Type.STRING, description: 'Customer full name.' },
+        email: { type: Type.STRING },
+        phone: { type: Type.STRING },
+        age: { type: Type.NUMBER },
+        gender: { type: Type.STRING, description: 'Male, Female, or Other.' },
+        height_cm: { type: Type.NUMBER },
+        starting_weight_kg: { type: Type.NUMBER },
+        current_weight_kg: { type: Type.NUMBER },
+        goal: { type: Type.STRING, description: 'Primary wellness goal.' },
+        notes: { type: Type.STRING },
+        consent_status: { type: Type.STRING, description: 'granted, pending, or declined.' },
+      },
+      required: ['name'],
+    },
+  },
+  {
+    name: 'edit_customer',
+    description: 'Update an existing customer profile by customer name or id.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        customer_name: { type: Type.STRING, description: 'Existing customer name to look up.' },
+        name: { type: Type.STRING },
+        email: { type: Type.STRING },
+        phone: { type: Type.STRING },
+        age: { type: Type.NUMBER },
+        gender: { type: Type.STRING },
+        height_cm: { type: Type.NUMBER },
+        current_weight_kg: { type: Type.NUMBER },
+        goal: { type: Type.STRING },
+        status: { type: Type.STRING },
+        latest_feeling: { type: Type.STRING },
+        notes: { type: Type.STRING },
+      },
+      required: ['customer_name'],
+    },
+  },
+  {
+    name: 'delete_customer',
+    description:
+      'Request deletion of a customer profile. Always requires explicit coach confirmation before removing data.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        customer_name: { type: Type.STRING, description: 'Name of the customer to delete.' },
+      },
+      required: ['customer_name'],
+    },
+  },
+  {
+    name: 'add_body_reading',
+    description: 'Record a body composition reading for an existing customer.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        customer_name: { type: Type.STRING },
+        body_weight_kg: { type: Type.NUMBER },
+        bmi: { type: Type.NUMBER },
+        body_fat_percent: { type: Type.NUMBER },
+        muscle_rate_percent: { type: Type.NUMBER },
+        body_water_percent: { type: Type.NUMBER },
+        bmr_kcal: { type: Type.NUMBER },
+        visceral_fat: { type: Type.NUMBER },
+        subcutaneous_fat_percent: { type: Type.NUMBER },
+        protein_mass_kg: { type: Type.NUMBER },
+        bone_mass_kg: { type: Type.NUMBER },
+        metabolic_age: { type: Type.NUMBER },
+        source_type: { type: Type.STRING, description: 'manual, device, or screenshot.' },
+      },
+      required: ['customer_name'],
+    },
+  },
+  {
+    name: 'compare_customer_progress',
+    description:
+      'Compare a customer latest body-composition reading against their previous reading and return duration, weight deltas, and reference weight comparison.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        customer_name: { type: Type.STRING },
+      },
+      required: ['customer_name'],
+    },
+  },
+  {
+    name: 'calculate_wellness_macros',
+    description:
+      'Calculate transparent Mifflin-St Jeor BMR, height-based reference weight, TDEE, and daily macro targets with guardrails.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        customer_name: { type: Type.STRING, description: 'Optional customer name to pull recorded stats.' },
+        weight_kg: { type: Type.NUMBER },
+        height_cm: { type: Type.NUMBER },
+        age: { type: Type.NUMBER },
+        gender: { type: Type.STRING, description: 'Male or Female.' },
+        activity_level: {
+          type: Type.STRING,
+          description: 'sedentary, lightly_active, moderately_active, very_active, or highly_active.',
+        },
+        goal_type: {
+          type: Type.STRING,
+          description: 'maintenance, gentle_fat_loss, or gentle_gain.',
+        },
+        protein_factor: { type: Type.NUMBER, description: 'Grams of protein per kg (e.g. 1.4 or 1.6).' },
+        fat_percent: { type: Type.NUMBER, description: 'Decimal fat share between 0.20 and 0.40 (default 0.30).' },
+      },
+    },
+  },
+  {
+    name: 'lookup_herbalife_product',
+    description:
+      'Search the verified Herbalife Product Catalog (US #6240-US-45 and India Market Range: Afresh, Shakemate, Dinoshake, Beta Heart, Vritilife, etc.) by name, SKU, flavor, goal, or category. Always call this before answering product questions.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        query: { type: Type.STRING, description: 'Product name, SKU code, ingredient, goal, or category.' },
+        audience: { type: Type.STRING, description: 'coach or customer.' },
+      },
+      required: ['query'],
+    },
+  },
+  {
+    name: 'lookup_herbalife_knowledge',
+    description:
+      'Search the verified Herbalife Fitness Manual (Dr. David Heber & Dr. Luigi Gratton) and Global Nutrition Philosophy for coaching science: 40/30/30 macros, Cellular Nutrition, ShapeWorks pillars, protein targets (~1g/lb LBM), BIA body-composition & week-1 diuresis, heart rate zones, pre/post-workout recovery, ACSM hydration, GI/GL, Seven Colors of Health, NAB scientists, meal plans, recipes, and compliance/refund policy.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        query: { type: Type.STRING, description: 'Nutrition science, BIA, exercise, hydration, recipe, or coaching topic.' },
+        audience: { type: Type.STRING, description: 'coach or customer.' },
+      },
+      required: ['query'],
+    },
+  },
+  {
+    name: 'search_health_fitness_web',
+    description:
+      'Search the live internet STRICTLY for health, fitness, nutrition, wellness, body composition, or Herbalife product information (such as Herbalife Niteworks, regional SKUs, ingredients, or exercise science) when the bundled catalogs/manuals do not cover the question. NEVER use for non-health/non-fitness topics.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        query: {
+          type: Type.STRING,
+          description: 'Health, fitness, nutrition, wellness, or Herbalife product search query.',
+        },
+      },
+      required: ['query'],
+    },
+  },
+  {
+    name: 'save_herba_memory',
+    description:
+      'Persist a durable coach preference, communication style note, or coaching fact into Firebase cloud memory so Herba remembers it seamlessly in future conversations.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        note: {
+          type: Type.STRING,
+          description: 'Short, clear preference or fact to remember (e.g., "Coach prefers concise Tamil summaries" or "Coach primarily recommends India catalog products").',
+        },
+        category: {
+          type: Type.STRING,
+          description: 'Use "style" for overall coaching/response style preferences or "fact" for a specific remembered fact.',
+        },
+      },
+      required: ['note'],
+    },
+  },
+  {
+    name: 'schedule_followup',
+    description: 'Schedule a coaching follow-up check-in for a customer.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        customer_name: { type: Type.STRING },
+        due_at: { type: Type.STRING, description: 'ISO date YYYY-MM-DD (defaults to 3 days from today if omitted).' },
+        summary: { type: Type.STRING, description: 'Short purpose of the follow-up.' },
+      },
+      required: ['customer_name', 'summary'],
+    },
+  },
+  {
+    name: 'get_coach_briefing',
+    description:
+      'Retrieve today coaching dashboard summary: active customer count, follow-ups due today, customers needing attention, and Best Progress of the Week.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {},
+    },
+  },
+  {
+    name: 'start_customer_intro_mode',
+    description:
+      'Switch Herba into strict privacy-locked Customer Introduction Mode to warmly onboard a new customer sitting with the coach.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        customer_name: { type: Type.STRING, description: 'Optional initial name if the coach already mentioned it.' },
+      },
+    },
+  },
+  {
+    name: 'end_customer_intro_mode',
+    description:
+      'Finish Customer Introduction Mode, open the Review & Save Profile draft modal if details were collected, and return to Coach Mode.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        open_review_modal: { type: Type.BOOLEAN },
+      },
+    },
+  },
+];
+
+const CUSTOMER_INTRO_TOOLS: FunctionDeclaration[] = [
+  {
+    name: 'lookup_herbalife_product',
+    description: 'Look up verified Herbalife product details (US & India catalogs) for a customer without revealing any other customer data.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        query: { type: Type.STRING },
+        audience: { type: Type.STRING },
+      },
+      required: ['query'],
+    },
+  },
+  {
+    name: 'lookup_herbalife_knowledge',
+    description: 'Look up verified Herbalife Fitness Manual & Global Nutrition Philosophy science for a customer without revealing any other customer data.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        query: { type: Type.STRING },
+        audience: { type: Type.STRING },
+      },
+      required: ['query'],
+    },
+  },
+  {
+    name: 'search_health_fitness_web',
+    description:
+      'Search the live internet STRICTLY for health, fitness, nutrition, wellness, or Herbalife product information without revealing any customer data.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        query: { type: Type.STRING },
+      },
+      required: ['query'],
+    },
+  },
+  {
+    name: 'end_customer_intro_mode',
+    description: 'Complete onboarding and open the Review & Save Profile modal for the coach to review and save.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        open_review_modal: { type: Type.BOOLEAN },
+      },
+    },
+  },
+];
+
+const CHAT_MODEL_LADDER = [
+  'gemini-4-hydrogen',
+  'gemini-3.1-flash-lite',
+  'gemini-3.5-flash-lite',
+  'gemini-flash-latest',
+  'gemini-flash-lite-latest',
+];
+
+const HEALTH_MODEL_LADDER = [
+  'gemini-3.1-flash-lite',
+  'gemini-3.5-flash-lite',
+  'gemini-flash-lite-latest',
+  'gemini-flash-latest',
+  'gemini-4-hydrogen',
+];
+
+const modelCooldownUntil = new Map<string, number>();
+
+interface ParsedGeminiError {
+  statusCode: number;
+  message: string;
+  isTransient: boolean;
+  isAuth: boolean;
+  isModelNotFound: boolean;
+}
+
+function parseGeminiError(err: unknown): ParsedGeminiError {
+  const raw = err instanceof Error ? err.message : String(err || 'Unknown error');
+  let extractedMsg = raw;
+  let code = 500;
+  let statusText = '';
+
+  const errObj = err as { status?: number; code?: number };
+  if (typeof errObj?.status === 'number') code = errObj.status;
+  else if (typeof errObj?.code === 'number') code = errObj.code;
+
+  // Unwrap JSON error payload returned by @google/genai when present
+  const jsonMatch = raw.match(/\{[\s\S]*\}/);
+  if (jsonMatch) {
+    try {
+      const parsed = JSON.parse(jsonMatch[0]) as {
+        error?: { code?: number; message?: string; status?: string };
+        message?: string;
+        code?: number;
+        status?: string;
+      };
+      const inner = parsed.error || parsed;
+      if (typeof inner.code === 'number') code = inner.code;
+      if (typeof inner.status === 'string') statusText = inner.status;
+      if (typeof inner.message === 'string' && inner.message.trim()) {
+        extractedMsg = inner.message.trim();
+      }
+    } catch {
+      // Keep raw string if not valid JSON
+    }
+  }
+
+  const combined = `${code} ${statusText} ${extractedMsg} ${raw}`.toLowerCase();
+  const isInvalidKey =
+    code === 401 ||
+    combined.includes('api_key_invalid') ||
+    combined.includes('api key not valid') ||
+    combined.includes('unauthenticated') ||
+    combined.includes('api key expired');
+
+  const isAuth =
+    isInvalidKey ||
+    code === 403 ||
+    combined.includes('permission_denied');
+
+  const isModelNotFound =
+    code === 404 ||
+    combined.includes('not_found') ||
+    combined.includes('is not found for api version') ||
+    combined.includes('model not found') ||
+    combined.includes('no longer available');
+
+  const isQuota =
+    code === 429 ||
+    combined.includes('resource_exhausted') ||
+    combined.includes('quota') ||
+    combined.includes('rate limit');
+
+  const isOverloaded =
+    code === 503 ||
+    code === 500 ||
+    code === 502 ||
+    code === 504 ||
+    combined.includes('unavailable') ||
+    combined.includes('high demand') ||
+    combined.includes('overloaded') ||
+    combined.includes('deadline_exceeded') ||
+    combined.includes('econnreset') ||
+    combined.includes('etimedout');
+
+  const isTransient = !isAuth && (isQuota || isOverloaded);
+
+  const isAccessTokenUnsupported = combined.includes('access_token_type_unsupported');
+
+  const safeDetail = extractedMsg.replace(/AIza[0-9A-Za-z_-]+/g, '[redacted]').replace(/AQ\.[0-9A-Za-z._-]+/g, '[redacted]').slice(0, 220);
+
+  let message = safeDetail;
+  if (isAccessTokenUnsupported) {
+    message =
+      'Google rejected this API key with ACCESS_TOKEN_TYPE_UNSUPPORTED on generativelanguage.googleapis.com. Check that the key has "Generative Language API" enabled (no mismatched API restrictions) or create a fresh key in Google AI Studio and select it in Settings > Secrets.';
+    code = 401;
+  } else if (isAuth) {
+    message = `Gemini authentication/permission error (${code}${statusText ? ` ${statusText}` : ''}): ${safeDetail}`;
+    code = code === 403 ? 403 : 401;
+  } else if (isQuota) {
+    message = 'Gemini rate limit or quota was reached temporarily. Please wait a few seconds and try again.';
+    code = 429;
+  } else if (isOverloaded) {
+    message = 'Gemini models are temporarily experiencing high demand. Please retry in a few seconds.';
+    code = 503;
+  }
+
+  return { statusCode: code, message, isTransient, isAuth, isModelNotFound };
+}
+
+function getOrderedModels(ladder: string[]): string[] {
+  const now = Date.now();
+  const ready = ladder.filter((m) => (modelCooldownUntil.get(m) || 0) <= now);
+  const cooling = ladder.filter((m) => (modelCooldownUntil.get(m) || 0) > now);
+  return [...ready, ...cooling];
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function generateWithFallback<T>(
+  ladder: string[],
+  runner: (client: GoogleGenAI, model: string) => Promise<T>
+): Promise<{ result: T; modelUsed: string }> {
+  const bundle = getClients();
+  const clientsToTry: Array<{ label: string; client: GoogleGenAI }> = [
+    { label: 'v1', client: bundle.ai },
+    { label: 'v1beta', client: bundle.aiBeta },
+  ];
+  let lastError: unknown = null;
+
+  for (const entry of clientsToTry) {
+    const maxPasses = 2;
+    let shouldTryNextClient = false;
+
+    for (let pass = 0; pass < maxPasses; pass++) {
+      if (pass > 0) {
+        await sleep(900 * pass);
+      }
+      const ordered = getOrderedModels(ladder);
+      let sawTransient = false;
+
+      for (const model of ordered) {
+        try {
+          const result = await runner(entry.client, model);
+          modelCooldownUntil.delete(model);
+          return { result, modelUsed: model };
+        } catch (err) {
+          lastError = err;
+          const parsed = parseGeminiError(err);
+          console.warn(`[HerbaRAJ fallback] ${entry.label}/${model} -> ${parsed.statusCode}: ${parsed.message}`);
+          if (parsed.isAuth && parsed.statusCode === 401) {
+            shouldTryNextClient = true;
+            break;
+          }
+          if (parsed.isModelNotFound || (parsed.isAuth && parsed.statusCode === 403)) {
+            modelCooldownUntil.set(model, Date.now() + 5 * 60_000);
+            continue;
+          }
+          if (parsed.isTransient) {
+            sawTransient = true;
+            modelCooldownUntil.set(model, Date.now() + 30_000);
+            continue;
+          }
+          throw err;
+        }
+      }
+
+      if (shouldTryNextClient || !sawTransient) {
+        break;
+      }
+    }
+
+    if (!shouldTryNextClient) {
+      break;
+    }
+  }
+
+  throw lastError || new Error('All Gemini models are temporarily unavailable.');
+}
+
+async function createServer() {
+  const app = express();
+  app.use(express.json({ limit: '25mb' }));
+
+  // 1. Health & Diagnostics
+  app.get('/api/herba/health', async (_req, res) => {
+    const key = getApiKey();
+    const configured = Boolean(key);
+    if (!configured) {
+      return res.json({
+        ok: false,
+        configured: false,
+        model: 'gemini-4-hydrogen',
+        liveModel: 'gemini-4-live',
+        ttsModel: 'gemini-3.8-flash-lite-tts',
+        message: 'GEMINI_API_KEY is not configured in server secrets.',
+      });
+    }
+    try {
+      const { result: response, modelUsed } = await generateWithFallback(
+        HEALTH_MODEL_LADDER,
+        (client, model) =>
+          client.models.generateContent({
+            model,
+            contents: 'Reply with OK',
+          })
+      );
+      return res.json({
+        ok: true,
+        configured: true,
+        model: modelUsed,
+        ladder: CHAT_MODEL_LADDER,
+        liveModel: 'gemini-4-live',
+        ttsModel: 'gemini-3.8-flash-lite-tts',
+        reply: (response.text || 'OK').trim(),
+      });
+    } catch (err: unknown) {
+      const parsed = parseGeminiError(err);
+      return res.status(parsed.statusCode).json({
+        ok: false,
+        configured: true,
+        model: 'gemini-4-hydrogen',
+        retryable: parsed.isTransient,
+        authError: parsed.isAuth,
+        error: parsed.message,
+      });
+    }
+  });
+
+  // 2. Chat & Multi-Step Function Calling Proxy
+  app.post('/api/herba/chat', async (req, res) => {
+    try {
+      const {
+        contents,
+        systemInstruction,
+        isCustomerIntroMode = false,
+      } = req.body as {
+        contents: unknown[];
+        systemInstruction: string;
+        isCustomerIntroMode?: boolean;
+      };
+
+      if (!getApiKey()) {
+        return res.status(401).json({
+          error: 'GEMINI_API_KEY is missing in Settings > Secrets.',
+          authError: true,
+          retryable: false,
+        });
+      }
+
+      const activeTools = isCustomerIntroMode ? CUSTOMER_INTRO_TOOLS : HERBA_TOOLS;
+      const { result: response, modelUsed } = await generateWithFallback(
+        CHAT_MODEL_LADDER,
+        (client, model) =>
+          client.models.generateContent({
+            model,
+            contents: contents as never,
+            config: {
+              systemInstruction,
+              tools: [{ functionDeclarations: activeTools }],
+            },
+          })
+      );
+
+      const modelContent = response.candidates?.[0]?.content || null;
+      const functionCalls = response.functionCalls || [];
+      const usage = response.usageMetadata;
+
+      return res.json({
+        text: response.text || '',
+        functionCalls,
+        modelContent,
+        modelUsed,
+        usage: {
+          promptTokens: usage?.promptTokenCount || 0,
+          outputTokens: usage?.candidatesTokenCount || 0,
+          totalTokens: usage?.totalTokenCount || 0,
+        },
+      });
+    } catch (err: unknown) {
+      const parsed = parseGeminiError(err);
+      console.error('[HerbaRAJ /api/herba/chat]', parsed.statusCode, parsed.message);
+      return res.status(parsed.statusCode).json({
+        error: parsed.message,
+        retryable: parsed.isTransient,
+        authError: parsed.isAuth,
+      });
+    }
+  });
+
+  // 2b. Restricted Health, Fitness, Nutrition & Herbalife Live Web Search (Google Search Grounding)
+  const STRICT_HEALTH_WEB_SEARCH_INSTRUCTION = [
+    'You are a strict health, fitness, nutrition, wellness, and Herbalife product web research verifier for HerbaRAJ.',
+    'ALLOWED TOPICS ONLY: human health, fitness, exercise, nutrition, macros, hydration, sleep, body composition, wellness habits, dietary supplements, and Herbalife Nutrition products (including Niteworks, Formula 1, Afresh, Herbalife24, etc.).',
+    'STRICT GUARDRAIL: If the user query is NOT genuinely about health, fitness, nutrition, wellness, or Herbalife products (for example: politics, news, movies, music, coding, programming, finance, stocks, crypto, travel, weather, cars, sports scores, celebrity gossip, or general trivia), output EXACTLY the single token: BLOCKED_OFF_TOPIC',
+    'When the query IS on-topic, use Google Search to retrieve accurate, up-to-date facts.',
+    'Summarize clearly in 3-6 factual bullet points or concise paragraphs. Include key ingredients, typical usage/serving guidance, and standard wellness disclaimers when relevant. Never claim any product diagnoses, treats, cures, or prevents disease.',
+  ].join('\n');
+
+  const OFF_TOPIC_FAST_BLOCK =
+    /\b(stock price|bitcoin|crypto|election|president|prime minister|movie review|box office|netflix|ipl score|cricket score|football score|write python|javascript code|html code|car price|flight ticket|hotel booking|weather forecast|horoscope|astrology)\b/i;
+
+  app.post('/api/herba/web-search', async (req, res) => {
+    try {
+      if (!getApiKey()) {
+        return res.status(401).json({
+          allowed: false,
+          error: 'GEMINI_API_KEY is missing in Settings > Secrets.',
+        });
+      }
+      const rawQuery = String((req.body as { query?: string })?.query || '').trim();
+      if (!rawQuery || rawQuery.length < 2) {
+        return res.status(400).json({ allowed: false, error: 'Search query is required.' });
+      }
+      const query = rawQuery.slice(0, 350);
+
+      if (OFF_TOPIC_FAST_BLOCK.test(query)) {
+        return res.json({
+          allowed: false,
+          message:
+            'Internet search is restricted strictly to health, fitness, nutrition, wellness, and Herbalife product topics.',
+          sources: [],
+        });
+      }
+
+      const { result: response, modelUsed } = await generateWithFallback(
+        CHAT_MODEL_LADDER,
+        (client, model) =>
+          client.models.generateContent({
+            model,
+            contents: `Search query (health/fitness/nutrition/Herbalife only): ${query}`,
+            config: {
+              systemInstruction: STRICT_HEALTH_WEB_SEARCH_INSTRUCTION,
+              tools: [{ googleSearch: {} }],
+            },
+          })
+      );
+
+      const text = (response.text || '').trim();
+      if (!text || /^BLOCKED_OFF_TOPIC\b/i.test(text) || text.includes('BLOCKED_OFF_TOPIC')) {
+        return res.json({
+          allowed: false,
+          message:
+            'Internet search is restricted strictly to health, fitness, nutrition, wellness, and Herbalife product topics.',
+          sources: [],
+        });
+      }
+
+      const rawChunks =
+        response.candidates?.[0]?.groundingMetadata?.groundingChunks || [];
+      const seenUris = new Set<string>();
+      const sources: Array<{ title: string; uri: string }> = [];
+      for (const chunk of rawChunks) {
+        const web = (chunk as { web?: { uri?: string; title?: string } })?.web;
+        if (web?.uri && !seenUris.has(web.uri)) {
+          seenUris.add(web.uri);
+          sources.push({
+            title: String(web.title || web.uri).slice(0, 140),
+            uri: web.uri,
+          });
+        }
+        if (sources.length >= 5) break;
+      }
+
+      return res.json({
+        allowed: true,
+        summary: text,
+        sources,
+        modelUsed,
+      });
+    } catch (err: unknown) {
+      const parsed = parseGeminiError(err);
+      console.error('[HerbaRAJ /api/herba/web-search]', parsed.statusCode, parsed.message);
+      return res.status(parsed.statusCode).json({
+        allowed: false,
+        error: parsed.message,
+      });
+    }
+  });
+
+  // 3. Multimodal Vision Extraction for Body Composition Scale Screenshots
+  app.post('/api/herba/extract-reading', async (req, res) => {
+    try {
+      if (!getApiKey()) {
+        return res.status(401).json({
+          error: 'GEMINI_API_KEY is missing in Settings > Secrets.',
+          authError: true,
+          retryable: false,
+        });
+      }
+      const { imageBase64, mimeType = 'image/png' } = req.body as {
+        imageBase64: string;
+        mimeType?: string;
+      };
+      if (!imageBase64) {
+        return res.status(400).json({ error: 'imageBase64 is required.' });
+      }
+
+      const { result: response, modelUsed } = await generateWithFallback(
+        CHAT_MODEL_LADDER,
+        (client, model) =>
+          client.models.generateContent({
+            model,
+            contents: {
+              parts: [
+                { inlineData: { mimeType, data: imageBase64 } },
+                {
+                  text:
+                    'Extract all visible body-composition scale measurements from this screenshot. ' +
+                    'Return ONLY values clearly printed in the image. Omit or return null for any metric not visible. Never guess or fabricate numbers.',
+                },
+              ],
+            },
+            config: {
+              responseMimeType: 'application/json',
+              responseSchema: {
+                type: Type.OBJECT,
+                properties: {
+                  body_weight_kg: { type: Type.NUMBER, nullable: true },
+                  bmi: { type: Type.NUMBER, nullable: true },
+                  body_fat_percent: { type: Type.NUMBER, nullable: true },
+                  muscle_rate_percent: { type: Type.NUMBER, nullable: true },
+                  body_water_percent: { type: Type.NUMBER, nullable: true },
+                  bone_mass_kg: { type: Type.NUMBER, nullable: true },
+                  bmr_kcal: { type: Type.NUMBER, nullable: true },
+                  metabolic_age: { type: Type.INTEGER, nullable: true },
+                  visceral_fat: { type: Type.NUMBER, nullable: true },
+                  subcutaneous_fat_percent: { type: Type.NUMBER, nullable: true },
+                  protein_mass_kg: { type: Type.NUMBER, nullable: true },
+                  muscle_mass_kg: { type: Type.NUMBER, nullable: true },
+                  weight_without_fat_kg: { type: Type.NUMBER, nullable: true },
+                  skeletal_muscle_mass_kg: { type: Type.NUMBER, nullable: true },
+                  obesity_level: { type: Type.STRING, nullable: true },
+                  obesity_grade: { type: Type.STRING, nullable: true },
+                  source_notes: { type: Type.STRING, nullable: true },
+                },
+              },
+            },
+          })
+      );
+
+      const parsed = JSON.parse((response.text || '{}').trim());
+      const usage = response.usageMetadata;
+      return res.json({
+        reading: parsed,
+        modelUsed,
+        usage: {
+          promptTokens: usage?.promptTokenCount || 0,
+          outputTokens: usage?.candidatesTokenCount || 0,
+          totalTokens: usage?.totalTokenCount || 0,
+        },
+      });
+    } catch (err: unknown) {
+      const parsed = parseGeminiError(err);
+      console.error('[HerbaRAJ /api/herba/extract-reading]', parsed.statusCode, parsed.message);
+      return res.status(parsed.statusCode).json({
+        error: parsed.message,
+        retryable: parsed.isTransient,
+        authError: parsed.isAuth,
+      });
+    }
+  });
+
+  // 4. Gemini 3.8 Neural TTS Endpoint (WAV 24kHz mono 16-bit)
+  app.post('/api/herba/tts', async (req, res) => {
+    try {
+      if (!getApiKey()) {
+        return res.status(503).json({ error: 'GEMINI_API_KEY is missing.' });
+      }
+      const { text, voiceName = 'Zephyr', language = 'auto' } = req.body as {
+        text: string;
+        voiceName?: string;
+        language?: string;
+      };
+      const rawText = String(text || '').trim();
+      let cleanText = rawText;
+      if (cleanText.length > 3000) {
+        const sliced = cleanText.slice(0, 3000);
+        const lastSentenceEnd = Math.max(
+          sliced.lastIndexOf('. '),
+          sliced.lastIndexOf('? '),
+          sliced.lastIndexOf('! '),
+          sliced.lastIndexOf('\n')
+        );
+        cleanText =
+          lastSentenceEnd > 1600
+            ? sliced.slice(0, lastSentenceEnd + 1).trim()
+            : sliced.slice(0, sliced.lastIndexOf(' ') > 0 ? sliced.lastIndexOf(' ') : 3000).trim();
+      }
+      if (!cleanText) {
+        return res.status(400).json({ error: 'Text is required.' });
+      }
+      const hasTamilScript = /[\u0B80-\u0BFF]/.test(cleanText);
+      const speechStyle =
+        hasTamilScript || language === 'ta-IN'
+          ? 'Natural, fluent native Tamil speaker from Tamil Nadu speaking warm, clear conversational Tamil with friendly wellness coach cadence and authentic pronunciation'
+          : language === 'en-IN'
+          ? 'Warm, calm, natural Indian English wellness coaching assistant with clear pronunciation and encouraging cadence'
+          : 'Warm, calm, encouraging JARVIS-style wellness coaching assistant with clear, natural pronunciation';
+
+      const response = await getClients().ttsAi.models.generateContent({
+        model: 'gemini-3.8-flash-lite-tts',
+        contents: [
+          {
+            role: 'user',
+            parts: [
+              {
+                text: cleanText,
+                speechMetadata: {
+                  style: speechStyle,
+                },
+              } as never,
+            ],
+          },
+        ],
+        config: {
+          responseModalities: ['AUDIO'],
+          speechConfig: {
+            voiceConfig: {
+              prebuiltVoiceConfig: { voiceName },
+            },
+          },
+        },
+      });
+      const base64Audio = response.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data;
+      if (!base64Audio) {
+        return res.status(502).json({ error: 'No audio returned by TTS model.' });
+      }
+      return res.json({ audioBase64: base64Audio, mimeType: 'audio/wav' });
+    } catch (err: unknown) {
+      const parsed = parseGeminiError(err);
+      console.error('[HerbaRAJ /api/herba/tts]', parsed.statusCode, parsed.message);
+      return res.status(parsed.statusCode).json({ error: parsed.message });
+    }
+  });
+
+  const server = http.createServer(app);
+
+  // Static / Vite Frontend Setup
+  if (IS_PROD) {
+    const distPath = path.resolve(__dirname, 'dist');
+    app.use(express.static(distPath));
+    app.get('*', (_req, res) => {
+      res.sendFile(path.join(distPath, 'index.html'));
+    });
+  } else {
+    const { createServer: createViteServer } = await import('vite');
+    const vite = await createViteServer({
+      server: {
+        middlewareMode: true,
+        hmr: false,
+        ws: false,
+      },
+      appType: 'spa',
+    });
+    app.use(vite.middlewares);
+  }
+
+  // 5. Gemini Live Real-Time Audio WebSocket Bridge (/ws/live)
+  const wss = new WebSocketServer({ noServer: true });
+  server.on('upgrade', (request, socket, head) => {
+    const urlPath = request.url || '';
+    if (urlPath.startsWith('/ws/live')) {
+      wss.handleUpgrade(request, socket, head, (ws) => {
+        wss.emit('connection', ws, request);
+      });
+    }
+  });
+
+  wss.on('connection', (clientWs: WebSocket) => {
+    let liveSession: Awaited<ReturnType<GoogleGenAI['live']['connect']>> | null = null;
+    let isClosed = false;
+
+    const sendJson = (payload: Record<string, unknown>) => {
+      if (!isClosed && clientWs.readyState === WebSocket.OPEN) {
+        clientWs.send(JSON.stringify(payload));
+      }
+    };
+
+    clientWs.on('message', async (raw) => {
+      try {
+        const msg = JSON.parse(raw.toString()) as {
+          type: string;
+          systemInstruction?: string;
+          voiceName?: string;
+          isCustomerIntroMode?: boolean;
+          audio?: string;
+          text?: string;
+          functionResponses?: Array<{ id?: string; name: string; response: Record<string, unknown> }>;
+        };
+
+        if (msg.type === 'init') {
+          if (!getApiKey()) {
+            sendJson({ type: 'error', message: 'GEMINI_API_KEY is not configured.' });
+            return;
+          }
+          const tools = msg.isCustomerIntroMode ? CUSTOMER_INTRO_TOOLS : HERBA_TOOLS;
+          liveSession = await getClients().liveAi.live.connect({
+            model: 'gemini-4-live',
+            config: {
+              responseModalities: [Modality.AUDIO],
+              speechConfig: {
+                voiceConfig: {
+                  prebuiltVoiceConfig: { voiceName: msg.voiceName || 'Zephyr' },
+                },
+              },
+              inputAudioTranscription: {},
+              outputAudioTranscription: {},
+              tools: [{ functionDeclarations: tools }],
+              systemInstruction:
+                msg.systemInstruction ||
+                'You are Herba, a calm, warm JARVIS-style wellness coaching assistant.',
+            },
+            callbacks: {
+              onopen: () => {
+                sendJson({ type: 'ready', model: 'gemini-4-live' });
+              },
+              onmessage: (liveMsg: LiveServerMessage) => {
+                const sc = liveMsg.serverContent;
+                if (sc?.interrupted) {
+                  sendJson({ type: 'interrupted' });
+                }
+                if (sc?.inputTranscription?.text) {
+                  sendJson({ type: 'input_transcript', text: sc.inputTranscription.text });
+                }
+                if (sc?.outputTranscription?.text) {
+                  sendJson({ type: 'output_transcript', text: sc.outputTranscription.text });
+                }
+                for (const part of sc?.modelTurn?.parts ?? []) {
+                  if (part.inlineData?.data) {
+                    sendJson({ type: 'audio', data: part.inlineData.data });
+                  }
+                }
+                if (sc?.turnComplete) {
+                  sendJson({ type: 'turn_complete' });
+                }
+                if (liveMsg.toolCall?.functionCalls?.length) {
+                  sendJson({ type: 'tool_call', functionCalls: liveMsg.toolCall.functionCalls });
+                }
+              },
+              onerror: (e: unknown) => {
+                const errMsg = e instanceof Error ? e.message : String(e);
+                sendJson({ type: 'error', message: errMsg });
+              },
+              onclose: () => {
+                sendJson({ type: 'closed' });
+              },
+            },
+          });
+          return;
+        }
+
+        if (msg.type === 'audio' && liveSession && msg.audio) {
+          liveSession.sendRealtimeInput({
+            audio: { data: msg.audio, mimeType: 'audio/pcm;rate=16000' },
+          });
+          return;
+        }
+
+        if (msg.type === 'text' && liveSession && msg.text) {
+          liveSession.sendRealtimeInput({ text: msg.text });
+          return;
+        }
+
+        if (msg.type === 'tool_response' && liveSession && msg.functionResponses) {
+          liveSession.sendToolResponse({
+            functionResponses: msg.functionResponses,
+          });
+          return;
+        }
+
+        if (msg.type === 'close' && liveSession) {
+          liveSession.close();
+          liveSession = null;
+        }
+      } catch (err: unknown) {
+        const errMsg = err instanceof Error ? err.message : String(err);
+        sendJson({ type: 'error', message: errMsg });
+      }
+    });
+
+    clientWs.on('close', () => {
+      isClosed = true;
+      try {
+        liveSession?.close();
+      } catch {
+        // ignore close errors
+      }
+      liveSession = null;
+    });
+  });
+
+  server.listen(PORT, '0.0.0.0', () => {
+    console.log(`HerbaRAJ server running at http://0.0.0.0:${PORT}`);
+  });
+}
+
+createServer().catch((err) => {
+  console.error('Failed to start HerbaRAJ server:', err);
+  process.exit(1);
+});

@@ -1,0 +1,87 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-sans: "DM Sans", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-deep-forest: #0F2A1D;
+  --color-dark-surface: #223D2B;
+  --color-rich-moss: #375534;
+  --color-sage-pine: #6B9071;
+  --color-mist-sage: #AEC3B0;
+  --color-botanical-cream: #E3EED4;
+  --color-inner-page: #F2F6EE;
+  --color-soft-border: #C9D8C7;
+  --color-muted-text: #4A6650;
+  --color-light-text: #F5F9EF;
+  --color-attn-coral: #D97757;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+    font-family: var(--font-sans);
+  }
+
+  h1, h2, h3, h4 {
+    font-family: var(--font-display);
+  }
+}
+
+.herba-shell-bg {
+  background: linear-gradient(135deg, #0F2A1D 0%, #1E3828 55%, #375534 100%);
+}
+
+.herba-nav-rail {
+  background: linear-gradient(180deg, #0F2A1D 0%, #1E3828 65%, #375534 100%);
+}
+
+.herba-hero-shell {
+  background: linear-gradient(135deg, #0F2A1D 0%, #375534 52%, #6B9071 100%);
+}
+
+.herba-coach-panel {
+  background: linear-gradient(180deg, #375534 0%, #1A3323 100%);
+}
+
+.herba-command-bar {
+  background: linear-gradient(90deg, #0F2A1D 0%, #1D3827 55%, #375534 100%);
+}
+
+.herba-gradient-hero-card {
+  background: linear-gradient(90deg, #0F2A1D 0%, #375534 50%, #6B9071 100%);
+}
+
+.herba-active-nav {
+  background: linear-gradient(90deg, #375534 0%, #6B9071 100%);
+}
+
+.herba-gradient-btn {
+  background: linear-gradient(90deg, #AEC3B0 0%, #E3EED4 100%);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Custom botanical scrollbars */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(107, 144, 113, 0.35);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(107, 144, 113, 0.6);
+}

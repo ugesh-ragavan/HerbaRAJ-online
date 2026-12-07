@@ -1,0 +1,457 @@
+{
+  "entities": {
+    "CoachWorkspace": {
+      "title": "CoachWorkspace",
+      "description": "Private coach account profile, voice/avatar preferences, and usage telemetry owned exclusively by the authenticated coach.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the coach who owns this workspace."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Coach display name."
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "Coach email address."
+        },
+        "phone": {
+          "type": "string",
+          "maxLength": 40,
+          "description": "Coach contact phone number."
+        },
+        "businessName": {
+          "type": "string",
+          "maxLength": 160,
+          "description": "Coach studio or wellness business name."
+        },
+        "preferredLanguage": {
+          "type": "string",
+          "maxLength": 20,
+          "description": "Preferred coaching UI language."
+        },
+        "preferredUnits": {
+          "type": "string",
+          "enum": ["metric", "imperial"],
+          "description": "Preferred measurement unit system."
+        },
+        "profileCompleted": {
+          "type": "boolean",
+          "description": "Whether the coach completed the initial sign-up profile form."
+        },
+        "voiceName": {
+          "type": "string",
+          "maxLength": 40,
+          "description": "Selected Gemini Live / Neural TTS voice name."
+        },
+        "speechLanguage": {
+          "type": "string",
+          "enum": ["auto", "ta-IN", "en-IN", "en-US"],
+          "description": "Selected Herba speech language."
+        },
+        "avatarStyle": {
+          "type": "string",
+          "enum": ["minimal_boy", "handsome_boy", "cute_robot", "holo_blob"],
+          "description": "Selected Herba avatar visual style."
+        },
+        "speakResponses": {
+          "type": "boolean",
+          "description": "Whether Herba automatically speaks text responses aloud."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the coach workspace was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the last coach workspace update."
+        }
+      },
+      "required": [
+        "ownerId",
+        "name",
+        "email",
+        "preferredUnits",
+        "voiceName",
+        "speechLanguage",
+        "avatarStyle",
+        "speakResponses",
+        "profileCompleted",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "HerbaMemory": {
+      "title": "HerbaMemory",
+      "description": "Persistent Herba AI coaching memory, preferred conversation style, remembered coach facts, and active session context.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "coachingStyleNotes": {
+          "type": "string",
+          "maxLength": 2000,
+          "description": "Coach's preferred tone, language mix, or coaching style instructions for Herba."
+        },
+        "rememberedFacts": {
+          "type": "array",
+          "description": "Up to 25 concise remembered preferences or coaching notes."
+        },
+        "lastSessionSummary": {
+          "type": "string",
+          "maxLength": 2000,
+          "description": "Summary of recent coaching conversation so Herba resumes smoothly."
+        },
+        "lastActiveCustomerId": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Last focused customer ID."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "coachingStyleNotes", "rememberedFacts", "lastSessionSummary", "createdAt", "updatedAt"]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Persisted conversation turn between the coach and Herba.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "role": {
+          "type": "string",
+          "enum": ["herba", "user", "system"]
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8000
+        },
+        "toolsUsed": {
+          "type": "array",
+          "description": "Up to 10 tool names invoked during this turn."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "role", "text", "createdAt"]
+    },
+    "CustomerRecord": {
+      "title": "CustomerRecord",
+      "description": "Private customer wellness profile owned by a coach (contains PII; strictly owner-only).",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "phone": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "age": {
+          "type": "number"
+        },
+        "gender": {
+          "type": "string",
+          "maxLength": 30
+        },
+        "height_cm": {
+          "type": "number"
+        },
+        "goal": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "secondary_goals": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "program_start_date": {
+          "type": "string",
+          "maxLength": 30
+        },
+        "starting_weight_kg": {
+          "type": "number"
+        },
+        "current_weight_kg": {
+          "type": "number"
+        },
+        "latest_feeling": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "customer_words": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "intake_source": {
+          "type": "string",
+          "enum": ["coach", "customer_intro"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["new", "active", "follow-up-due", "needs-support", "paused", "completed-goal", "archived"]
+        },
+        "consent_status": {
+          "type": "string",
+          "enum": ["granted", "pending", "declined"]
+        },
+        "consent_date": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "consent_note": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "next_follow_up_at": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "name", "status", "consent_status", "intake_source", "createdAt", "updatedAt"]
+    },
+    "BodyReadingRecord": {
+      "title": "BodyReadingRecord",
+      "description": "Body composition measurement associated with a customer owned by the coach.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "customer_id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "measured_at": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "source_type": {
+          "type": "string",
+          "enum": ["manual", "imported", "device", "screenshot"]
+        },
+        "body_weight_kg": { "type": "number" },
+        "bmi": { "type": "number" },
+        "body_fat_percent": { "type": "number" },
+        "muscle_rate_percent": { "type": "number" },
+        "body_water_percent": { "type": "number" },
+        "bone_mass_kg": { "type": "number" },
+        "bmr_kcal": { "type": "number" },
+        "metabolic_age": { "type": "number" },
+        "visceral_fat": { "type": "number" },
+        "subcutaneous_fat_percent": { "type": "number" },
+        "protein_mass_kg": { "type": "number" },
+        "muscle_mass_kg": { "type": "number" },
+        "weight_without_fat_kg": { "type": "number" },
+        "skeletal_muscle_mass_kg": { "type": "number" },
+        "obesity_level": { "type": "string", "maxLength": 80 },
+        "obesity_grade": { "type": "string", "maxLength": 80 },
+        "source_notes": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "customer_id", "measured_at", "source_type", "createdAt"]
+    },
+    "FollowUpRecord": {
+      "title": "FollowUpRecord",
+      "description": "Scheduled coaching check-in for a customer. Terminal state 'completed' locks further updates.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "customer_id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "due_at": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "completed_at": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 600
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "completed"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "customer_id", "due_at", "summary", "status", "createdAt", "updatedAt"]
+    },
+    "CustomProductRecord": {
+      "title": "CustomProductRecord",
+      "description": "Coach-defined custom product entry in the Herbalife catalog workspace.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "category": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "market": { "type": "string", "enum": ["US", "India", "Global"] },
+        "sku_variants": { "type": "string", "maxLength": 600 },
+        "short_description": { "type": "string", "maxLength": 600 },
+        "detailed_description": { "type": "string", "maxLength": 3000 },
+        "nutrition_highlights": { "type": "string", "maxLength": 1000 },
+        "ingredients": { "type": "string", "maxLength": 1500 },
+        "preparation": { "type": "string", "maxLength": 1000 },
+        "usage_guidance": { "type": "string", "maxLength": 1000 },
+        "allergen_information": { "type": "string", "maxLength": 1000 },
+        "storage_information": { "type": "string", "maxLength": 400 },
+        "source_reference": { "type": "string", "maxLength": 300 },
+        "page_number": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "name", "category", "short_description", "detailed_description", "createdAt", "updatedAt"]
+    },
+    "SavedReportRecord": {
+      "title": "SavedReportRecord",
+      "description": "Saved HTML customer progress report or certificate.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "customer_id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "customer_name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "report_type": {
+          "type": "string",
+          "enum": ["summary", "certificate"]
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "html": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 180000
+        },
+        "coach_note": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "customer_id", "customer_name", "report_type", "title", "html", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/coaches/{coachId}": {
+      "schema": { "$ref": "#/entities/CoachWorkspace" },
+      "description": "Primary private coach workspace profile, voice/language preferences, and sign-up status."
+    },
+    "/coaches/{coachId}/memory/{memoryId}": {
+      "schema": { "$ref": "#/entities/HerbaMemory" },
+      "description": "Persistent Herba AI memory, coaching style preferences, and remembered session notes."
+    },
+    "/coaches/{coachId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Chronological Herba conversation transcript persisted for smooth cross-session continuity."
+    },
+    "/coaches/{coachId}/customers/{customerId}": {
+      "schema": { "$ref": "#/entities/CustomerRecord" },
+      "description": "Private wellness customer profiles belonging exclusively to coachId."
+    },
+    "/coaches/{coachId}/readings/{readingId}": {
+      "schema": { "$ref": "#/entities/BodyReadingRecord" },
+      "description": "Body composition readings linked to an existing customer under coachId."
+    },
+    "/coaches/{coachId}/followUps/{followUpId}": {
+      "schema": { "$ref": "#/entities/FollowUpRecord" },
+      "description": "Scheduled coaching follow-ups linked to an existing customer under coachId."
+    },
+    "/coaches/{coachId}/customProducts/{productId}": {
+      "schema": { "$ref": "#/entities/CustomProductRecord" },
+      "description": "Coach-added custom catalog products."
+    },
+    "/coaches/{coachId}/savedReports/{reportId}": {
+      "schema": { "$ref": "#/entities/SavedReportRecord" },
+      "description": "Saved progress summary reports and recognition certificates."
+    }
+  }
+}

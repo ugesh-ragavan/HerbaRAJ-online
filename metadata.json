@@ -1,0 +1,6 @@
+{
+  "name": "HerbaRAJ — Wellness Coaching AI",
+  "description": "Botanical wellness coaching workspace with an animated JARVIS-style voice assistant, Gemini Live audio & vision extraction, body-composition analytics, and grounded Herbalife product intelligence.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

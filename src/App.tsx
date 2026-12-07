@@ -1,0 +1,1864 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Home,
+  Users,
+  Activity,
+  FileText,
+  Clock,
+  Sparkles,
+  BarChart3,
+  Settings,
+  Lock,
+  LogOut,
+} from 'lucide-react';
+import {
+  createUserWithEmailAndPassword,
+  onAuthStateChanged,
+  sendPasswordResetEmail,
+  signInWithEmailAndPassword,
+  signInWithPopup,
+  signOut,
+  updateProfile,
+  type User,
+} from 'firebase/auth';
+import {
+  auth,
+  ensureLocalAuthPersistence,
+  googleProvider,
+  googleSwitchProvider,
+} from './firebase';
+import type {
+  AvatarEmotion,
+  AvatarStyle,
+  BodyCompositionReading,
+  CatalogProduct,
+  CoachProfile,
+  Customer,
+  EngineSettings,
+  FollowUp,
+  HandoffDraft,
+  HerbaDatabase,
+  HerbaMemory,
+  HerbaState,
+  NavPage,
+  PendingConfirmation,
+  SavedReport,
+  TranscriptEntry,
+} from './types';
+import { createSeedDatabase, saveDatabase } from './services/storage';
+import {
+  appendChatMessageCloud,
+  clearChatMessagesCloud,
+  completeFollowUpCloud,
+  createCustomerCloud,
+  createFollowUpCloud,
+  createFollowUpIfMissingCloud,
+  createReadingCloud,
+  createReadingIfMissingCloud,
+  createSavedReportCloud,
+  createSavedReportIfMissingCloud,
+  deleteCustomerCascadeCloud,
+  deleteFollowUpCloud,
+  deleteSavedReportCloud,
+  loadCoachCloudWorkspace,
+  saveHerbaMemoryCloud,
+  seedStarterCustomersCloud,
+  updateCoachProfileCloud,
+  updateCoachSettingsCloud,
+  updateCustomerCloud,
+  upsertCustomProductCloud,
+  upsertCustomerCloud,
+} from './services/firestoreSync';
+import { getCoachDashboardSummary } from './services/progressService';
+import { createEmptyHandoffDraft, mergeExtractedIntake } from './services/handoffService';
+import { getAllProducts, getCatalogCategories } from './services/catalogService';
+import {
+  HerbaApiError,
+  askHerbaBrain,
+  buildProactiveBriefing,
+  buildSystemPrompt,
+  executeHerbaTool,
+  extractReadingFromImage,
+  type ToolExecutionContext,
+} from './services/herbaBrain';
+import { HerbaVoiceEngine } from './services/voiceEngine';
+import { HerbaBrandMark, inferEmotion } from './components/HerbaAvatar';
+import { CoachSignInScreen, CoachSignupOnboarding } from './components/AuthGate';
+import { OfflineIndicator, PWAInstallButton } from './components/PWAInstallButton';
+import {
+  CustomerModal,
+  FollowUpModal,
+  HandoffReviewModal,
+  ProductModal,
+  ReadingModal,
+} from './components/Modals';
+import { HomePage } from './pages/HomePage';
+import { CustomersPage } from './pages/CustomersPage';
+import { BodyCompPage } from './pages/BodyCompPage';
+import { ReportsPage } from './pages/ReportsPage';
+import { FollowUpsPage } from './pages/FollowUpsPage';
+import { ProductsPage } from './pages/ProductsPage';
+import { InsightsPage } from './pages/InsightsPage';
+import { SettingsPage } from './pages/SettingsPage';
+
+const NAV_ITEMS: Array<{ id: NavPage; label: string; shortLabel: string; icon: React.FC<{ className?: string }> }> = [
+  { id: 'home', label: 'Home', shortLabel: 'Home', icon: Home },
+  { id: 'customers', label: 'Customers', shortLabel: 'Clients', icon: Users },
+  { id: 'body-comp', label: 'Body Composition', shortLabel: 'Metrics', icon: Activity },
+  { id: 'reports', label: 'Reports', shortLabel: 'Reports', icon: FileText },
+  { id: 'followups', label: 'Follow-ups', shortLabel: 'Follow', icon: Clock },
+  { id: 'products', label: 'Products', shortLabel: 'Catalog', icon: Sparkles },
+  { id: 'insights', label: 'Coach Insights', shortLabel: 'Insights', icon: BarChart3 },
+  { id: 'settings', label: 'Settings', shortLabel: 'Settings', icon: Settings },
+];
+
+const EMPTY_MEMORY: HerbaMemory = {
+  coachingStyleNotes: '',
+  rememberedFacts: [],
+  lastSessionSummary: '',
+  lastActiveCustomerId: '',
+};
+
+export default function App() {
+  // Firebase Coach Auth & Cloud Workspace State
+  const [authReady, setAuthReady] = useState(false);
+  const [authUser, setAuthUser] = useState<User | null>(null);
+  const authUserRef = useRef<User | null>(null);
+  const [authBusy, setAuthBusy] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
+  const [authNotice, setAuthNotice] = useState<string | null>(null);
+  const [forceGoogleAccountPicker, setForceGoogleAccountPicker] = useState(false);
+  const [needsOnboarding, setNeedsOnboarding] = useState(false);
+  const [memory, setMemory] = useState<HerbaMemory>(EMPTY_MEMORY);
+  const memoryRef = useRef<HerbaMemory>(EMPTY_MEMORY);
+
+  const [db, setDb] = useState<HerbaDatabase | null>(null);
+  const dbRef = useRef<HerbaDatabase | null>(null);
+
+  const [activePage, setActivePage] = useState<NavPage>('home');
+  const [workspaceMode, setWorkspaceMode] = useState<'Assistant Mode' | 'Coach Mode'>('Assistant Mode');
+  const [activeCustomerId, setActiveCustomerId] = useState<string>('');
+  const activeCustomerIdRef = useRef<string>('');
+  activeCustomerIdRef.current = activeCustomerId;
+
+  // Assistant state
+  const [herbaState, setHerbaState] = useState<HerbaState>('idle');
+  const [statusDetail, setStatusDetail] = useState('');
+  const [avatarEmotion, setAvatarEmotion] = useState<AvatarEmotion>('neutral');
+  const [transcript, setTranscript] = useState<TranscriptEntry[]>([]);
+  const transcriptRef = useRef<TranscriptEntry[]>([]);
+  transcriptRef.current = transcript;
+  const [pendingConfirmation, setPendingConfirmation] = useState<PendingConfirmation | null>(null);
+  const [isVoiceActive, setIsVoiceActive] = useState(false);
+  const [isMuted, setIsMuted] = useState(false);
+
+  // Privacy-locked Customer Introduction Mode
+  const [handoffDraft, setHandoffDraft] = useState<HandoffDraft | null>(null);
+  const handoffRef = useRef<HandoffDraft | null>(null);
+  handoffRef.current = handoffDraft;
+  const [showHandoffReviewModal, setShowHandoffReviewModal] = useState(false);
+
+  // Modals
+  const [customerModal, setCustomerModal] = useState<{ open: boolean; editing: Customer | null }>({
+    open: false,
+    editing: null,
+  });
+  const [readingModal, setReadingModal] = useState<{
+    open: boolean;
+    customer: Customer | null;
+    prefill: Partial<BodyCompositionReading> | null;
+  }>({ open: false, customer: null, prefill: null });
+  const [productModal, setProductModal] = useState<{ open: boolean; editing: CatalogProduct | null }>({
+    open: false,
+    editing: null,
+  });
+  const [followUpModal, setFollowUpModal] = useState<{ open: boolean; customerId?: string }>({
+    open: false,
+  });
+
+  // Conversation history & abort controller
+  const chatHistoryRef = useRef<Array<{ role: 'user' | 'model'; parts: Array<{ text: string }> }>>([]);
+  const liveUserTurnBufferRef = useRef<string>('');
+  const abortRef = useRef<AbortController | null>(null);
+  const voiceRef = useRef<HerbaVoiceEngine | null>(null);
+  const fallbackAudioLevelRef = useRef<number>(0);
+
+  // Keep dbRef synced & cache locally
+  const updateDb = useCallback((updater: (prev: HerbaDatabase) => HerbaDatabase) => {
+    setDb((prev) => {
+      if (!prev) return prev;
+      const next = updater(prev);
+      dbRef.current = next;
+      void saveDatabase(next);
+      return next;
+    });
+  }, []);
+
+  const handleUpdateMemory = useCallback((nextMemory: HerbaMemory) => {
+    memoryRef.current = nextMemory;
+    setMemory(nextMemory);
+    const uid = authUserRef.current?.uid;
+    if (uid) {
+      void saveHerbaMemoryCloud(uid, nextMemory).catch((err) =>
+        console.error('[HerbaRAJ cloud memory sync]', err)
+      );
+    }
+  }, []);
+
+  const formatAuthError = (err: unknown): string => {
+    const raw = err instanceof Error ? err.message : String(err || 'Authentication failed.');
+    if (raw.includes('auth/invalid-credential') || raw.includes('auth/wrong-password')) {
+      return 'Incorrect email or password. Please try again or click Forgot password.';
+    }
+    if (raw.includes('auth/user-not-found')) {
+      return 'No coach account found with that email. Switch to "New Coach Sign Up" to register.';
+    }
+    if (raw.includes('auth/email-already-in-use')) {
+      return 'An account with this email already exists. Switch to "Coach Sign In" to log in.';
+    }
+    if (raw.includes('auth/weak-password')) {
+      return 'Password is too weak. Please use at least 6 characters.';
+    }
+    if (raw.includes('auth/invalid-email')) {
+      return 'Please enter a valid email address.';
+    }
+    if (raw.includes('auth/too-many-requests')) {
+      return 'Too many attempts. Please wait a minute and try again.';
+    }
+    if (raw.includes('auth/popup-blocked')) {
+      return 'Sign-in popup was blocked by the browser. Please allow popups for this site or use Email/Password sign-in.';
+    }
+    if (raw.includes('auth/popup-closed-by-user') || raw.includes('auth/cancelled-popup-request')) {
+      return 'Google sign-in popup was closed before finishing. Click the button again to sign in.';
+    }
+    if (raw.includes('auth/network-request-failed')) {
+      return 'Network error while connecting to Firebase Authentication. Please check your connection and retry.';
+    }
+    return raw;
+  };
+
+  const hydrateCloudWorkspace = useCallback(async (user: User): Promise<void> => {
+    setAuthError(null);
+    const loaded = await loadCoachCloudWorkspace({
+      uid: user.uid,
+      email: user.email || '',
+      displayName: user.displayName || '',
+    });
+
+    dbRef.current = loaded.db;
+    setDb(loaded.db);
+    void saveDatabase(loaded.db);
+
+    memoryRef.current = loaded.memory;
+    setMemory(loaded.memory);
+
+    const preferredCustId =
+      loaded.memory.lastActiveCustomerId &&
+      loaded.db.customers.some((c) => c.id === loaded.memory.lastActiveCustomerId)
+        ? loaded.memory.lastActiveCustomerId
+        : loaded.db.customers[0]?.id || '';
+    setActiveCustomerId(preferredCustId);
+    activeCustomerIdRef.current = preferredCustId;
+
+    if (loaded.messages.length > 0) {
+      setTranscript(loaded.messages);
+      chatHistoryRef.current = loaded.messages
+        .filter((m) => m.role === 'user' || m.role === 'herba')
+        .slice(-12)
+        .map((m) => ({
+          role: m.role === 'user' ? 'user' : 'model',
+          parts: [{ text: m.text }],
+        }));
+    } else {
+      const greeting = buildProactiveBriefing(loaded.db);
+      setTranscript([
+        {
+          id: 'welcome-1',
+          role: 'herba',
+          text: greeting,
+          timestamp: new Date().toISOString(),
+        },
+      ]);
+      chatHistoryRef.current = [];
+    }
+
+    setNeedsOnboarding(loaded.isNewCoach);
+  }, []);
+
+  // Subscribe to Firebase Auth state & hydrate coach workspace from Firestore
+  useEffect(() => {
+    let active = true;
+    let unsub: (() => void) | null = null;
+
+    void (async () => {
+      await auth.authStateReady();
+      if (!active) return;
+
+      unsub = onAuthStateChanged(auth, async (user) => {
+        if (!active) return;
+        if (!user) {
+          voiceRef.current?.stopAll();
+          setIsVoiceActive(false);
+          authUserRef.current = null;
+          setAuthUser(null);
+          dbRef.current = null;
+          setDb(null);
+          memoryRef.current = EMPTY_MEMORY;
+          setMemory(EMPTY_MEMORY);
+          setNeedsOnboarding(false);
+          setTranscript([]);
+          chatHistoryRef.current = [];
+          setAuthReady(true);
+          return;
+        }
+
+        authUserRef.current = user;
+        setAuthUser(user);
+        setAuthError(null);
+        setAuthNotice(null);
+        setForceGoogleAccountPicker(false);
+        try {
+          await hydrateCloudWorkspace(user);
+          if (!active) return;
+          setAuthReady(true);
+        } catch (err) {
+          if (!active) return;
+          setAuthError(formatAuthError(err));
+          setAuthReady(true);
+        }
+      });
+    })();
+
+    return () => {
+      active = false;
+      unsub?.();
+    };
+  }, [hydrateCloudWorkspace]);
+
+  const handleSignInWithGoogle = async (mode: 'signin' | 'signup' = 'signin') => {
+    setAuthBusy(true);
+    setAuthError(null);
+    setAuthNotice(null);
+    try {
+      await ensureLocalAuthPersistence();
+      const provider =
+        mode === 'signup' || forceGoogleAccountPicker ? googleSwitchProvider : googleProvider;
+      await signInWithPopup(auth, provider);
+    } catch (err) {
+      setAuthError(formatAuthError(err));
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const handleSignInWithEmail = async (email: string, password: string) => {
+    setAuthBusy(true);
+    setAuthError(null);
+    setAuthNotice(null);
+    try {
+      await ensureLocalAuthPersistence();
+      await signInWithEmailAndPassword(auth, email, password);
+    } catch (err) {
+      setAuthError(formatAuthError(err));
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const handleSignUpWithEmail = async (name: string, email: string, password: string) => {
+    setAuthBusy(true);
+    setAuthError(null);
+    setAuthNotice(null);
+    try {
+      await ensureLocalAuthPersistence();
+      const cred = await createUserWithEmailAndPassword(auth, email, password);
+      if (name.trim()) {
+        await updateProfile(cred.user, { displayName: name.trim() });
+      }
+      await hydrateCloudWorkspace(cred.user);
+    } catch (err) {
+      setAuthError(formatAuthError(err));
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const handleResetPassword = async (email: string) => {
+    setAuthBusy(true);
+    setAuthError(null);
+    try {
+      await sendPasswordResetEmail(auth, email);
+    } catch (err) {
+      setAuthError(formatAuthError(err));
+      throw err;
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const handleSignOut = async () => {
+    voiceRef.current?.stopAll();
+    setIsVoiceActive(false);
+    setActivePage('home');
+    setAuthError(null);
+    setAuthNotice(null);
+    await signOut(auth);
+  };
+
+  const handleSwitchAccount = async () => {
+    voiceRef.current?.stopAll();
+    setIsVoiceActive(false);
+    setActivePage('home');
+    setAuthError(null);
+    setForceGoogleAccountPicker(true);
+    setAuthNotice('Signed out. Choose another Email/Password or Google coach account below.');
+    await signOut(auth);
+  };
+
+  const handleCompleteOnboarding = async (
+    profile: CoachProfile,
+    styleNotes: string,
+    seedSampleData: boolean
+  ) => {
+    const uid = authUserRef.current?.uid;
+    const currentDb = dbRef.current;
+    if (!uid || !currentDb) return;
+
+    const speechLanguage: EngineSettings['speechLanguage'] =
+      profile.preferredLanguage === 'ta'
+        ? 'ta-IN'
+        : profile.preferredLanguage === 'en-IN'
+        ? 'en-IN'
+        : 'auto';
+
+    const nextSettings: EngineSettings = {
+      ...currentDb.settings,
+      speechLanguage,
+    };
+
+    await updateCoachProfileCloud(uid, { ...profile, profileCompleted: true });
+    await updateCoachSettingsCloud(uid, nextSettings);
+
+    const nextMemory: HerbaMemory = {
+      ...memoryRef.current,
+      coachingStyleNotes: styleNotes,
+    };
+    await saveHerbaMemoryCloud(uid, nextMemory);
+    memoryRef.current = nextMemory;
+    setMemory(nextMemory);
+
+    let seededCustomers = currentDb.customers;
+    let seededReadings = currentDb.readings;
+    let seededFollowUps = currentDb.followUps;
+
+    if (seedSampleData && currentDb.customers.length === 0) {
+      const seed = await seedStarterCustomersCloud(uid);
+      seededCustomers = seed.customers;
+      seededReadings = seed.readings;
+      seededFollowUps = seed.followUps;
+    }
+
+    const updatedDb: HerbaDatabase = {
+      ...currentDb,
+      coach: { ...profile, profileCompleted: true },
+      settings: nextSettings,
+      customers: seededCustomers,
+      readings: seededReadings,
+      followUps: seededFollowUps,
+    };
+
+    dbRef.current = updatedDb;
+    setDb(updatedDb);
+    void saveDatabase(updatedDb);
+    setActiveCustomerId(updatedDb.customers[0]?.id || '');
+
+    const greeting = buildProactiveBriefing(updatedDb);
+    setTranscript([
+      {
+        id: `welcome-${Date.now()}`,
+        role: 'herba',
+        text: greeting,
+        timestamp: new Date().toISOString(),
+      },
+    ]);
+    setNeedsOnboarding(false);
+  };
+
+  // CRUD helpers used by both UI and AI tool calls (optimistic state + Firestore cloud sync)
+  const addCustomer = useCallback(
+    (data: Omit<Customer, 'id' | 'created_at' | 'updated_at'>): Customer => {
+      const now = new Date().toISOString();
+      const created: Customer = {
+        ...data,
+        id: `cust-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        created_at: now,
+        updated_at: now,
+      };
+      updateDb((prev) => ({ ...prev, customers: [created, ...prev.customers] }));
+      setActiveCustomerId(created.id);
+      const uid = authUserRef.current?.uid;
+      if (uid) {
+        void createCustomerCloud(uid, created).catch((err) =>
+          console.error('[HerbaRAJ createCustomerCloud]', err)
+        );
+      }
+      return created;
+    },
+    [updateDb]
+  );
+
+  const editCustomer = useCallback(
+    (id: string, patch: Partial<Customer>): Customer | null => {
+      let updated: Customer | null = null;
+      const now = new Date().toISOString();
+      const existing = dbRef.current?.customers.find((c) => c.id === id);
+      if (existing) {
+        updated = { ...existing, ...patch, updated_at: now };
+      }
+      updateDb((prev) => ({
+        ...prev,
+        customers: prev.customers.map((c) => {
+          if (c.id !== id) return c;
+          const next = { ...c, ...patch, updated_at: now };
+          updated = next;
+          return next;
+        }),
+      }));
+      const uid = authUserRef.current?.uid;
+      if (uid && updated) {
+        void updateCustomerCloud(uid, updated).catch((err) =>
+          console.error('[HerbaRAJ updateCustomerCloud]', err)
+        );
+      }
+      return updated;
+    },
+    [updateDb]
+  );
+
+  const deleteCustomer = useCallback(
+    (id: string) => {
+      const snap = dbRef.current;
+      const readingIds = snap ? snap.readings.filter((r) => r.customer_id === id).map((r) => r.id) : [];
+      const followUpIds = snap ? snap.followUps.filter((f) => f.customer_id === id).map((f) => f.id) : [];
+      const reportIds = snap ? snap.savedReports.filter((r) => r.customer_id === id).map((r) => r.id) : [];
+
+      updateDb((prev) => {
+        const remaining = prev.customers.filter((c) => c.id !== id);
+        if (activeCustomerIdRef.current === id) {
+          setActiveCustomerId(remaining[0]?.id || '');
+        }
+        return {
+          ...prev,
+          customers: remaining,
+          readings: prev.readings.filter((r) => r.customer_id !== id),
+          followUps: prev.followUps.filter((f) => f.customer_id !== id),
+          savedReports: prev.savedReports.filter((r) => r.customer_id !== id),
+        };
+      });
+
+      const uid = authUserRef.current?.uid;
+      if (uid) {
+        void deleteCustomerCascadeCloud(uid, id, readingIds, followUpIds, reportIds).catch((err) =>
+          console.error('[HerbaRAJ deleteCustomerCascadeCloud]', err)
+        );
+      }
+    },
+    [updateDb]
+  );
+
+  const addReading = useCallback(
+    (data: Omit<BodyCompositionReading, 'id' | 'created_at'>): BodyCompositionReading => {
+      const now = new Date().toISOString();
+      const created: BodyCompositionReading = {
+        ...data,
+        id: `read-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        created_at: now,
+      };
+      let updatedCust: Customer | null = null;
+      const existingCust = dbRef.current?.customers.find((c) => c.id === data.customer_id);
+      if (existingCust) {
+        updatedCust = {
+          ...existingCust,
+          current_weight_kg:
+            data.body_weight_kg != null ? data.body_weight_kg : existingCust.current_weight_kg,
+          updated_at: now,
+        };
+      }
+      updateDb((prev) => ({
+        ...prev,
+        readings: [created, ...prev.readings],
+        customers: prev.customers.map((c) =>
+          c.id === data.customer_id
+            ? {
+                ...c,
+                current_weight_kg:
+                  data.body_weight_kg != null ? data.body_weight_kg : c.current_weight_kg,
+                updated_at: now,
+              }
+            : c
+        ),
+      }));
+      const uid = authUserRef.current?.uid;
+      if (uid) {
+        void createReadingCloud(uid, created).catch((err) =>
+          console.error('[HerbaRAJ createReadingCloud]', err)
+        );
+        if (updatedCust) {
+          void updateCustomerCloud(uid, updatedCust).catch((err) =>
+            console.error('[HerbaRAJ updateCustomerCloud after reading]', err)
+          );
+        }
+      }
+      return created;
+    },
+    [updateDb]
+  );
+
+  const addFollowUp = useCallback(
+    (data: Omit<FollowUp, 'id'>): FollowUp => {
+      const now = new Date().toISOString();
+      const created: FollowUp = {
+        ...data,
+        id: `fu-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      };
+      let updatedCust: Customer | null = null;
+      const existingCust = dbRef.current?.customers.find((c) => c.id === data.customer_id);
+      if (existingCust) {
+        updatedCust = { ...existingCust, next_follow_up_at: data.due_at, updated_at: now };
+      }
+      updateDb((prev) => ({
+        ...prev,
+        followUps: [created, ...prev.followUps],
+        customers: prev.customers.map((c) =>
+          c.id === data.customer_id
+            ? { ...c, next_follow_up_at: data.due_at, updated_at: now }
+            : c
+        ),
+      }));
+      const uid = authUserRef.current?.uid;
+      if (uid) {
+        void createFollowUpCloud(uid, created).catch((err) =>
+          console.error('[HerbaRAJ createFollowUpCloud]', err)
+        );
+        if (updatedCust) {
+          void updateCustomerCloud(uid, updatedCust).catch((err) =>
+            console.error('[HerbaRAJ updateCustomerCloud after followup]', err)
+          );
+        }
+      }
+      return created;
+    },
+    [updateDb]
+  );
+
+  const startIntroMode = useCallback((initialName = '') => {
+    const draft = createEmptyHandoffDraft(initialName);
+    setHandoffDraft(draft);
+    setActivePage('home');
+    chatHistoryRef.current = [];
+    setTranscript([
+      {
+        id: `intro-${Date.now()}`,
+        role: 'herba',
+        text:
+          initialName
+            ? `Hello ${initialName}, welcome! Before I note down any wellness goals or details for your profile, is it okay with you if we record them for your coaching sessions?`
+            : 'Hello and welcome! Before we get started, is it okay with you if I note down your name and wellness goals for your coaching sessions?',
+        timestamp: new Date().toISOString(),
+      },
+    ]);
+  }, []);
+
+  const endIntroMode = useCallback((openModal: boolean) => {
+    if (openModal && handoffRef.current) {
+      setShowHandoffReviewModal(true);
+    } else {
+      setHandoffDraft(null);
+      chatHistoryRef.current = [];
+    }
+  }, []);
+
+  const toolCtx = useMemo<ToolExecutionContext>(
+    () => ({
+      getDb: () => dbRef.current || createSeedDatabase(),
+      addCustomer,
+      updateCustomer: editCustomer,
+      requestDeleteCustomer: (customer) => {
+        setHerbaState('waiting_confirmation');
+        setPendingConfirmation({
+          id: `conf-${Date.now()}`,
+          actionType: 'delete_customer',
+          customerId: customer.id,
+          customerName: customer.name,
+          message: `Confirm permanent deletion of ${customer.name} and their recorded readings?`,
+        });
+      },
+      addReading,
+      addFollowUp,
+      startIntroMode,
+      endIntroMode,
+      isCustomerIntroMode: () => Boolean(handoffRef.current?.active),
+      saveMemoryNote: async (note, category = 'fact') => {
+        const cur = memoryRef.current;
+        const next: HerbaMemory =
+          category === 'style'
+            ? {
+                ...cur,
+                coachingStyleNotes: cur.coachingStyleNotes
+                  ? `${cur.coachingStyleNotes} | ${note}`.slice(0, 2000)
+                  : note.slice(0, 2000),
+              }
+            : {
+                ...cur,
+                rememberedFacts: [...(cur.rememberedFacts || []), note.slice(0, 300)].slice(-25),
+              };
+        handleUpdateMemory(next);
+      },
+    }),
+    [addCustomer, editCustomer, addReading, addFollowUp, startIntroMode, endIntroMode, handleUpdateMemory]
+  );
+
+  // Send text / image message to HerbaBrain
+  const handleSendMessage = useCallback(
+    async (text: string, image?: { base64: string; mimeType: string; preview: string }) => {
+      const currentDb = dbRef.current;
+      if (!currentDb) return;
+
+      // Unlock Web Audio synchronously within user click/Enter gesture so TTS plays cleanly
+      voiceRef.current?.unlockAudio();
+
+      // Cancel any prior in-flight turn
+      abortRef.current?.abort();
+      const ctrl = new AbortController();
+      abortRef.current = ctrl;
+
+      const userEntry: TranscriptEntry = {
+        id: `u-${Date.now()}`,
+        role: 'user',
+        text,
+        timestamp: new Date().toISOString(),
+        imagePreview: image?.preview,
+      };
+      setTranscript((prev) => [...prev, userEntry]);
+
+      const uid = authUserRef.current?.uid;
+      if (uid && !handoffRef.current?.active) {
+        void appendChatMessageCloud(uid, userEntry).catch((err) =>
+          console.error('[HerbaRAJ appendChatMessageCloud user]', err)
+        );
+      }
+
+      // Extract customer onboarding facts automatically if in Customer Intro Mode
+      if (handoffRef.current?.active) {
+        const merged = mergeExtractedIntake(handoffRef.current, text);
+        setHandoffDraft(merged);
+        handoffRef.current = merged;
+      }
+
+      // If an image is attached, also run structured Gemini Vision extraction so the coach can review & save immediately
+      if (image && !handoffRef.current?.active) {
+        const targetCust =
+          currentDb.customers.find((c) => c.id === activeCustomerId) || currentDb.customers[0];
+        if (targetCust) {
+          setHerbaState('working');
+          setStatusDetail('Scanning screenshot');
+          try {
+            const extracted = await extractReadingFromImage(image.base64, image.mimeType);
+            updateDb((prev) => ({
+              ...prev,
+              telemetry: {
+                ...prev.telemetry,
+                totalRequests: prev.telemetry.totalRequests + 1,
+                succeededRequests: prev.telemetry.succeededRequests + 1,
+                promptTokens: prev.telemetry.promptTokens + extracted.usage.promptTokens,
+                outputTokens: prev.telemetry.outputTokens + extracted.usage.outputTokens,
+                totalTokens: prev.telemetry.totalTokens + extracted.usage.totalTokens,
+                lastModel: extracted.modelUsed,
+                lastStatus: 'Vision extracted',
+              },
+            }));
+            setReadingModal({
+              open: true,
+              customer: targetCust,
+              prefill: { ...extracted.reading, source_type: 'screenshot' },
+            });
+            const foundKeys = Object.entries(extracted.reading)
+              .filter(([, v]) => v !== null && v !== undefined && v !== '')
+              .map(([k, v]) => `${k.replace(/_/g, ' ')}: ${v}`);
+            const replyText =
+              foundKeys.length > 0
+                ? `I extracted ${foundKeys.length} body-composition metric(s) for ${targetCust.name} (${foundKeys.slice(0, 4).join(', ')}). I've opened the review dialog so you can confirm and save them.`
+                : `I scanned the image for ${targetCust.name}, but couldn't clearly read numeric scale values. You can enter them manually in the open dialog.`;
+            setTranscript((prev) => [
+              ...prev,
+              {
+                id: `h-${Date.now()}`,
+                role: 'herba',
+                text: replyText,
+                timestamp: new Date().toISOString(),
+                toolsUsed: ['vision_extract_body_reading'],
+              },
+            ]);
+            setHerbaState('completed');
+            setStatusDetail('');
+            if (currentDb.settings.speakResponses && !isMuted) {
+              void voiceRef.current?.speakText(
+                replyText,
+                currentDb.settings.voiceName,
+                currentDb.settings.speechLanguage || 'auto'
+              );
+            }
+            return;
+          } catch (err) {
+            const msg = err instanceof Error ? err.message : 'Vision extraction failed';
+            setHerbaState('error');
+            setStatusDetail('Vision error');
+            setTranscript((prev) => [
+              ...prev,
+              { id: `e-${Date.now()}`, role: 'herba', text: `Vision extraction error: ${msg}`, timestamp: new Date().toISOString() },
+            ]);
+            return;
+          }
+        }
+      }
+
+      setHerbaState('thinking');
+      setStatusDetail('');
+
+      const activeCust = currentDb.customers.find((c) => c.id === activeCustomerId) || null;
+      const systemInstruction = buildSystemPrompt({
+        db: currentDb,
+        workspaceMode,
+        activeCustomerName: activeCust?.name || '',
+        handoffDraft: handoffRef.current,
+        memory: memoryRef.current,
+        recentTranscript: transcriptRef.current,
+      });
+
+      try {
+        const result = await askHerbaBrain({
+          userText: text,
+          imageBase64: image?.base64,
+          imageMimeType: image?.mimeType,
+          history: chatHistoryRef.current,
+          systemInstruction,
+          isCustomerIntroMode: Boolean(handoffRef.current?.active),
+          settings: currentDb.settings,
+          toolCtx,
+          signal: ctrl.signal,
+          onToolStart: (toolName) => {
+            setHerbaState('working');
+            setStatusDetail(toolName.replace(/_/g, ' '));
+          },
+        });
+
+        chatHistoryRef.current = [
+          ...chatHistoryRef.current.slice(-10),
+          { role: 'user', parts: [{ text }] },
+          { role: 'model', parts: [{ text: result.reply }] },
+        ];
+
+        updateDb((prev) => ({
+          ...prev,
+          telemetry: {
+            ...prev.telemetry,
+            totalRequests: prev.telemetry.totalRequests + 1,
+            succeededRequests: prev.telemetry.succeededRequests + 1,
+            promptTokens: prev.telemetry.promptTokens + result.usage.promptTokens,
+            outputTokens: prev.telemetry.outputTokens + result.usage.outputTokens,
+            totalTokens: prev.telemetry.totalTokens + result.usage.totalTokens,
+            lastModel: result.modelUsed,
+            lastStatus: 'OK',
+          },
+        }));
+
+        setAvatarEmotion(inferEmotion(result.reply));
+        const herbaEntry: TranscriptEntry = {
+          id: `h-${Date.now()}`,
+          role: 'herba',
+          text: result.reply,
+          timestamp: new Date().toISOString(),
+          toolsUsed: result.toolsUsed,
+        };
+        setTranscript((prev) => [...prev, herbaEntry]);
+
+        if (uid && !handoffRef.current?.active) {
+          void appendChatMessageCloud(uid, herbaEntry).catch((err) =>
+            console.error('[HerbaRAJ appendChatMessageCloud herba]', err)
+          );
+          const sessionSnippet = `Coach asked: "${text.slice(0, 120)}" → Herba replied: "${result.reply.slice(0, 180)}"`;
+          handleUpdateMemory({
+            ...memoryRef.current,
+            lastSessionSummary: sessionSnippet,
+            lastActiveCustomerId: activeCustomerIdRef.current || '',
+          });
+        }
+
+        setStatusDetail('');
+        if (currentDb.settings.speakResponses && !isMuted) {
+          void voiceRef.current?.speakText(
+            result.reply,
+            currentDb.settings.voiceName,
+            currentDb.settings.speechLanguage || 'auto'
+          );
+        } else if (!pendingConfirmation) {
+          setHerbaState(voiceRef.current?.isVoiceRunning() ? 'listening' : 'idle');
+        }
+      } catch (err) {
+        if (ctrl.signal.aborted) return;
+        const apiErr = err instanceof HerbaApiError ? err : null;
+        const msg = err instanceof Error ? err.message : String(err);
+        const isTransient = Boolean(apiErr?.retryable) || /503|429|high demand|temporarily|rate limit/i.test(msg);
+        const isAuth = Boolean(apiErr?.authError) || /api_key|secrets|authentication/i.test(msg);
+
+        updateDb((prev) => ({
+          ...prev,
+          telemetry: {
+            ...prev.telemetry,
+            totalRequests: prev.telemetry.totalRequests + 1,
+            errorCount: prev.telemetry.errorCount + 1,
+            lastStatus: msg.slice(0, 80),
+          },
+        }));
+        setHerbaState('error');
+        setStatusDetail(isTransient ? 'High demand' : 'Check engine');
+
+        const friendlyReply = isTransient
+          ? `${msg} Please try sending your message again in a few seconds.`
+          : isAuth
+          ? `${msg} You can check Settings → Test Connection.`
+          : `I ran into a temporary issue: ${msg}. You can try again or check Settings → Test Connection.`;
+
+        setTranscript((prev) => [
+          ...prev,
+          {
+            id: `err-${Date.now()}`,
+            role: 'herba',
+            text: friendlyReply,
+            timestamp: new Date().toISOString(),
+          },
+        ]);
+      }
+    },
+    [activeCustomerId, workspaceMode, toolCtx, updateDb, isMuted, pendingConfirmation, handleUpdateMemory]
+  );
+
+  // Keep ref to latest handleSendMessage for VoiceEngine callbacks
+  const sendMsgRef = useRef(handleSendMessage);
+  sendMsgRef.current = handleSendMessage;
+
+  // Initialize HerbaVoiceEngine once
+  useEffect(() => {
+    const engine = new HerbaVoiceEngine({
+      onStateChange: (st, detail = '') => {
+        setHerbaState(st);
+        setStatusDetail(detail);
+      },
+      onUserTranscript: (text) => {
+        if (!text.trim()) return;
+        liveUserTurnBufferRef.current = `${liveUserTurnBufferRef.current} ${text}`.trim();
+        setTranscript((prev) => {
+          const last = prev[prev.length - 1];
+          if (last && last.role === 'user' && Date.now() - Date.parse(last.timestamp) < 4000) {
+            return [...prev.slice(0, -1), { ...last, text: `${last.text} ${text}`.trim() }];
+          }
+          return [
+            ...prev,
+            { id: `vu-${Date.now()}`, role: 'user', text, timestamp: new Date().toISOString() },
+          ];
+        });
+        if (handoffRef.current?.active) {
+          const merged = mergeExtractedIntake(handoffRef.current, text);
+          setHandoffDraft(merged);
+          handoffRef.current = merged;
+        }
+      },
+      onAssistantTranscript: (text, isFinal) => {
+        if (!text.trim()) return;
+        const finalId = isFinal ? `vh-${Date.now()}` : 'live-streaming-herba';
+        if (isFinal) {
+          setAvatarEmotion(inferEmotion(text));
+          const userSpoken = liveUserTurnBufferRef.current.trim();
+          liveUserTurnBufferRef.current = '';
+          if (!handoffRef.current?.active) {
+            if (userSpoken) {
+              chatHistoryRef.current = [
+                ...chatHistoryRef.current.slice(-10),
+                { role: 'user', parts: [{ text: userSpoken }] },
+                { role: 'model', parts: [{ text }] },
+              ];
+            }
+            const uid = authUserRef.current?.uid;
+            if (uid) {
+              if (userSpoken) {
+                void appendChatMessageCloud(uid, {
+                  id: `vu-${Date.now() - 1}`,
+                  role: 'user',
+                  text: userSpoken,
+                  timestamp: new Date().toISOString(),
+                }).catch(() => {});
+              }
+              void appendChatMessageCloud(uid, {
+                id: finalId,
+                role: 'herba',
+                text,
+                timestamp: new Date().toISOString(),
+              }).catch(() => {});
+              const sessionSnippet = userSpoken
+                ? `Voice chat — Coach: "${userSpoken.slice(0, 120)}" → Herba: "${text.slice(0, 180)}"`
+                : `Voice session — Herba: "${text.slice(0, 220)}"`;
+              handleUpdateMemory({
+                ...memoryRef.current,
+                lastSessionSummary: sessionSnippet,
+                lastActiveCustomerId: activeCustomerIdRef.current || '',
+              });
+            }
+          }
+        }
+        setTranscript((prev) => {
+          const last = prev[prev.length - 1];
+          if (last && last.id === 'live-streaming-herba') {
+            return [
+              ...prev.slice(0, -1),
+              {
+                ...last,
+                id: finalId,
+                text,
+              },
+            ];
+          }
+          return [
+            ...prev,
+            {
+              id: finalId,
+              role: 'herba',
+              text,
+              timestamp: new Date().toISOString(),
+            },
+          ];
+        });
+      },
+      onLiveToolCall: async (calls) => {
+        const responses: Array<{ id?: string; name: string; response: Record<string, unknown> }> = [];
+        for (const c of calls) {
+          setHerbaState('working');
+          setStatusDetail(c.name.replace(/_/g, ' '));
+          const res = await executeHerbaTool(c.name, c.args || {}, toolCtx);
+          responses.push({ id: c.id, name: c.name, response: res });
+        }
+        setStatusDetail('');
+        return responses;
+      },
+      onFallbackUserUtterance: (text) => {
+        void sendMsgRef.current(text);
+      },
+      onError: (message) => {
+        setTranscript((prev) => [
+          ...prev,
+          { id: `ve-${Date.now()}`, role: 'system', text: message, timestamp: new Date().toISOString() },
+        ]);
+      },
+    });
+    voiceRef.current = engine;
+    const handleUnlock = () => {
+      engine.unlockAudio();
+    };
+    window.addEventListener('pointerdown', handleUnlock, { passive: true });
+    window.addEventListener('keydown', handleUnlock, { passive: true });
+    return () => {
+      window.removeEventListener('pointerdown', handleUnlock);
+      window.removeEventListener('keydown', handleUnlock);
+      engine.stopAll();
+    };
+  }, [toolCtx]);
+
+  const handleToggleVoice = async () => {
+    const engine = voiceRef.current;
+    const currentDb = dbRef.current;
+    if (!engine || !currentDb) return;
+
+    if (isVoiceActive) {
+      engine.stopAll();
+      setIsVoiceActive(false);
+      setIsMuted(false);
+      setHerbaState('idle');
+      setStatusDetail('');
+      return;
+    }
+
+    const activeCust = currentDb.customers.find((c) => c.id === activeCustomerId) || null;
+    const systemInstruction = buildSystemPrompt({
+      db: currentDb,
+      workspaceMode,
+      activeCustomerName: activeCust?.name || '',
+      handoffDraft: handoffRef.current,
+      memory: memoryRef.current,
+      recentTranscript: transcriptRef.current,
+    });
+
+    const mode = await engine.startVoice({
+      preferLive: true,
+      systemInstruction,
+      voiceName: currentDb.settings.voiceName,
+      speechLanguage: currentDb.settings.speechLanguage || 'auto',
+      isCustomerIntroMode: Boolean(handoffRef.current?.active),
+    });
+    setIsVoiceActive(true);
+    setIsMuted(false);
+    setTranscript((prev) => [
+      ...prev,
+      {
+        id: `sys-${Date.now()}`,
+        role: 'system',
+        text:
+          mode === 'live'
+            ? 'Gemini Live voice session active. Speak naturally — Herba is listening.'
+            : 'Voice listening active via Web Speech + Gemini coaching.',
+        timestamp: new Date().toISOString(),
+      },
+    ]);
+  };
+
+  const handleToggleMute = () => {
+    const next = !isMuted;
+    setIsMuted(next);
+    voiceRef.current?.setMuted(next);
+  };
+
+  const handleInterrupt = () => {
+    abortRef.current?.abort();
+    voiceRef.current?.interrupt();
+    setStatusDetail('');
+  };
+
+  const handleApplySettings = useCallback(
+    (nextSettings: EngineSettings) => {
+      const prevSettings = dbRef.current?.settings;
+      const normalized: EngineSettings = {
+        ...nextSettings,
+        engineMode: 'gemini_live',
+        speechLanguage: nextSettings.speechLanguage || 'auto',
+      };
+
+      // Update ref synchronously so immediate TTS/Live calls never see stale voice settings
+      if (dbRef.current) {
+        dbRef.current = { ...dbRef.current, settings: normalized };
+      }
+      updateDb((prev) => ({ ...prev, settings: normalized }));
+      const uid = authUserRef.current?.uid;
+      if (uid) {
+        void updateCoachSettingsCloud(uid, normalized).catch((err) =>
+          console.error('[HerbaRAJ updateCoachSettingsCloud]', err)
+        );
+      }
+
+      const voiceOrLangChanged =
+        !prevSettings ||
+        prevSettings.voiceName !== normalized.voiceName ||
+        (prevSettings.speechLanguage || 'auto') !== (normalized.speechLanguage || 'auto');
+
+      const engine = voiceRef.current;
+      if (!engine) return;
+
+      // Stop any in-flight playback using the previous voice
+      if (voiceOrLangChanged || !normalized.speakResponses) {
+        engine.stopPlaybackOnly();
+      }
+
+      // If a Live/WebSpeech voice session is already running, hot-restart it with the new voice & language right away
+      if (voiceOrLangChanged && engine.isVoiceRunning() && dbRef.current) {
+        const freshDb = dbRef.current;
+        const activeCust = freshDb.customers.find((c) => c.id === activeCustomerId) || null;
+        const systemInstruction = buildSystemPrompt({
+          db: freshDb,
+          workspaceMode,
+          activeCustomerName: activeCust?.name || '',
+          handoffDraft: handoffRef.current,
+          memory: memoryRef.current,
+          recentTranscript: transcriptRef.current,
+        });
+        void engine
+          .startVoice({
+            preferLive: true,
+            systemInstruction,
+            voiceName: normalized.voiceName,
+            speechLanguage: normalized.speechLanguage || 'auto',
+            isCustomerIntroMode: Boolean(handoffRef.current?.active),
+          })
+          .then(() => {
+            setIsVoiceActive(true);
+            setIsMuted(false);
+            setTranscript((prev) => [
+              ...prev,
+              {
+                id: `sys-voice-${Date.now()}`,
+                role: 'system',
+                text: `Voice switched to ${normalized.voiceName} (${normalized.speechLanguage || 'auto'}).`,
+                timestamp: new Date().toISOString(),
+              },
+            ]);
+          });
+      }
+    },
+    [activeCustomerId, workspaceMode, updateDb]
+  );
+
+  const dashboardSummary = useMemo(
+    () => (db ? getCoachDashboardSummary(db.customers, db.readings) : null),
+    [db]
+  );
+
+  if (!authReady) {
+    return (
+      <div className="h-screen w-screen herba-shell-bg flex items-center justify-center text-[#E3EED4]">
+        <div className="flex items-center gap-3">
+          <HerbaBrandMark size={38} />
+          <div>
+            <div className="text-lg font-extrabold">HerbaRAJ</div>
+            <div className="text-xs text-[#AEC3B0]">Connecting to Firebase wellness workspace...</div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (!authUser) {
+    return (
+      <CoachSignInScreen
+        onSignInWithGoogle={handleSignInWithGoogle}
+        onSignInWithEmail={handleSignInWithEmail}
+        onSignUpWithEmail={handleSignUpWithEmail}
+        onResetPassword={handleResetPassword}
+        error={authError}
+        infoNotice={authNotice}
+        loading={authBusy}
+      />
+    );
+  }
+
+  if (!db || !dashboardSummary) {
+    return (
+      <div className="h-screen w-screen herba-shell-bg flex items-center justify-center p-6 text-[#E3EED4]">
+        <div className="max-w-md w-full rounded-2xl bg-[#122D20]/90 border border-[#AEC3B0]/22 p-6 space-y-4">
+          <div className="flex items-center gap-3">
+            <HerbaBrandMark size={38} />
+            <div>
+              <div className="text-lg font-extrabold">HerbaRAJ</div>
+              <div className="text-xs text-[#AEC3B0]">
+                {authError
+                  ? 'Could not sync your Firebase workspace'
+                  : 'Syncing your coach profile, customers & Herba memory...'}
+              </div>
+            </div>
+          </div>
+
+          {authError && (
+            <>
+              <div className="rounded-xl bg-red-950/50 border border-red-400/30 p-3 text-xs text-red-100 break-words leading-relaxed">
+                {authError}
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (authUser) {
+                      void hydrateCloudWorkspace(authUser).catch((err) =>
+                        setAuthError(formatAuthError(err))
+                      );
+                    }
+                  }}
+                  className="rounded-xl bg-[#375534] px-4 py-2 text-xs font-bold text-[#F5F9EF] hover:bg-[#496F45] cursor-pointer"
+                >
+                  Retry Sync
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleSwitchAccount()}
+                  className="rounded-xl border border-[#AEC3B0]/30 px-4 py-2 text-xs font-semibold text-[#E3EED4] hover:bg-[#AEC3B0]/10 cursor-pointer"
+                >
+                  Switch Account
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleSignOut()}
+                  className="rounded-xl border border-[#AEC3B0]/20 px-4 py-2 text-xs font-semibold text-[#AEC3B0] hover:text-[#F5F9EF] cursor-pointer"
+                >
+                  Sign Out
+                </button>
+              </div>
+            </>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  if (needsOnboarding) {
+    return (
+      <CoachSignupOnboarding
+        initialProfile={db.coach}
+        initialStyleNotes={memory.coachingStyleNotes}
+        onComplete={handleCompleteOnboarding}
+        onSignOut={handleSignOut}
+      />
+    );
+  }
+
+  const activeCustomer = db.customers.find((c) => c.id === activeCustomerId) || db.customers[0] || null;
+  const isIntroLocked = Boolean(handoffDraft?.active);
+  const allProducts = getAllProducts(db.customProducts);
+  const categories = getCatalogCategories(allProducts);
+
+  return (
+    <div className="h-screen w-screen herba-shell-bg p-2.5 sm:p-3.5 flex flex-col md:flex-row gap-3 overflow-hidden">
+      {/* Left Navigation Rail (Desktop) */}
+      <aside className="hidden md:flex herba-nav-rail w-[224px] shrink-0 rounded-[18px] border border-[#AEC3B0]/18 p-3.5 flex-col justify-between">
+        <div className="space-y-4">
+          {/* Brand Header matching Screenshots 1-4 */}
+          <div className="flex items-center justify-between px-1.5 pt-0.5">
+            <div className="flex items-center gap-2.5">
+              <HerbaBrandMark size={34} />
+              <div>
+                <div className="text-[15px] font-extrabold tracking-tight text-[#F5F9EF] leading-none">
+                  HerbaRAJ
+                </div>
+                <div className="text-[11px] text-[#AEC3B0] mt-0.5">Wellness AI</div>
+              </div>
+            </div>
+            {!isIntroLocked && (
+              <span
+                className="h-6 min-w-6 px-1.5 rounded-full bg-[#223D2B] border border-[#AEC3B0]/25 text-[11px] font-bold text-[#E3EED4] inline-flex items-center justify-center tabular-nums"
+                title={`${db.customers.length} customers recorded`}
+              >
+                {db.customers.length}
+              </span>
+            )}
+          </div>
+
+          {/* 8 Nav Items */}
+          <nav className="space-y-1" aria-label="Primary navigation">
+            {NAV_ITEMS.map((item) => {
+              const Icon = item.icon;
+              const isActive = activePage === item.id;
+              const locked = isIntroLocked && item.id !== 'home' && item.id !== 'products';
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  disabled={locked}
+                  onClick={() => setActivePage(item.id)}
+                  className={`w-full flex items-center justify-between gap-2.5 px-3.5 py-2.5 rounded-xl text-[13px] transition-all whitespace-nowrap cursor-pointer ${
+                    isActive
+                      ? 'herba-active-nav text-[#E3EED4] font-bold border-l-4 border-[#E3EED4]'
+                      : locked
+                      ? 'text-[#AEC3B0]/35 cursor-not-allowed'
+                      : 'text-[#AEC3B0] font-semibold hover:bg-[#AEC3B0]/12 hover:text-[#E3EED4]'
+                  }`}
+                >
+                  <span className="flex items-center gap-2.5 truncate">
+                    <Icon className="w-4 h-4 shrink-0" />
+                    <span className="truncate">{item.label}</span>
+                  </span>
+                  {locked && <Lock className="w-3.5 h-3.5 shrink-0 opacity-60" />}
+                </button>
+              );
+            })}
+          </nav>
+        </div>
+
+        {/* Bottom Coach Mode / Customer Intro Mode Badge + PWA Install */}
+        <div className="space-y-2.5">
+          <div className="flex justify-center">
+            <PWAInstallButton variant="dark" />
+          </div>
+          <div className="rounded-xl bg-[#0F2A1D]/70 border border-[#AEC3B0]/22 px-3.5 py-3 flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              <div className="text-xs font-extrabold text-[#F5F9EF] truncate">{db.coach.name}</div>
+              {db.coach.businessName && (
+                <div className="text-[10px] text-[#E3EED4]/80 truncate">{db.coach.businessName}</div>
+              )}
+              <div className="text-[11px] text-[#AEC3B0] mt-0.5 truncate">
+                {isIntroLocked ? 'Customer Intro Mode' : workspaceMode}
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => void handleSignOut()}
+              title="Sign out"
+              className="p-1.5 rounded-lg text-[#AEC3B0] hover:text-[#F5F9EF] hover:bg-[#AEC3B0]/15 transition-colors shrink-0 cursor-pointer"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+      </aside>
+
+      {/* Main Content Stage */}
+      <main className="flex-1 min-w-0 min-h-0 flex flex-col pb-[60px] md:pb-0">
+        {activePage === 'home' && (
+          <HomePage
+            coachName={db.coach.name}
+            workspaceMode={workspaceMode}
+            onSetWorkspaceMode={setWorkspaceMode}
+            herbaState={herbaState}
+            statusDetail={statusDetail}
+            avatarStyle={db.settings.avatarStyle}
+            voiceName={db.settings.voiceName}
+            speechLanguage={db.settings.speechLanguage || 'auto'}
+            onChangeAvatarStyle={(style: AvatarStyle) =>
+              handleApplySettings({ ...db.settings, avatarStyle: style })
+            }
+            avatarEmotion={avatarEmotion}
+            audioLevelRef={voiceRef.current?.audioLevelRef || fallbackAudioLevelRef}
+            transcript={transcript}
+            pendingConfirmation={pendingConfirmation}
+            onConfirmAction={() => {
+              if (pendingConfirmation?.actionType === 'delete_customer') {
+                deleteCustomer(pendingConfirmation.customerId);
+                setTranscript((prev) => [
+                  ...prev,
+                  {
+                    id: `del-${Date.now()}`,
+                    role: 'herba',
+                    text: `Confirmed — ${pendingConfirmation.customerName} has been removed from your customer workspace.`,
+                    timestamp: new Date().toISOString(),
+                  },
+                ]);
+              }
+              setPendingConfirmation(null);
+              setHerbaState('completed');
+            }}
+            onCancelAction={() => {
+              setPendingConfirmation(null);
+              setHerbaState('idle');
+              setTranscript((prev) => [
+                ...prev,
+                {
+                  id: `can-${Date.now()}`,
+                  role: 'herba',
+                  text: 'Deletion canceled. All customer records remain intact.',
+                  timestamp: new Date().toISOString(),
+                },
+              ]);
+            }}
+            isVoiceActive={isVoiceActive}
+            isMuted={isMuted}
+            onSendMessage={handleSendMessage}
+            onToggleVoice={handleToggleVoice}
+            onToggleMute={handleToggleMute}
+            onInterrupt={handleInterrupt}
+            activeCustomer={activeCustomer}
+            dashboardSummary={dashboardSummary}
+            handoffDraft={handoffDraft}
+            onStartIntroMode={() => startIntroMode()}
+            onOpenHandoffReview={() => setShowHandoffReviewModal(true)}
+            onCancelIntroMode={() => {
+              setHandoffDraft(null);
+              chatHistoryRef.current = [];
+              setTranscript([
+                {
+                  id: `back-${Date.now()}`,
+                  role: 'herba',
+                  text: buildProactiveBriefing(db),
+                  timestamp: new Date().toISOString(),
+                },
+              ]);
+            }}
+            onOpenAddCustomer={() => setCustomerModal({ open: true, editing: null })}
+            onNavigate={setActivePage}
+          />
+        )}
+
+        {activePage === 'customers' && !isIntroLocked && (
+          <CustomersPage
+            customers={db.customers}
+            readings={db.readings}
+            activeCustomerId={activeCustomer?.id || ''}
+            onSelectActiveCustomer={setActiveCustomerId}
+            onAddCustomer={() => setCustomerModal({ open: true, editing: null })}
+            onEditCustomer={(c) => setCustomerModal({ open: true, editing: c })}
+            onDeleteCustomer={(c) => deleteCustomer(c.id)}
+            onViewBodyComp={(id) => {
+              setActiveCustomerId(id);
+              setActivePage('body-comp');
+            }}
+            onScheduleFollowUp={(id) => setFollowUpModal({ open: true, customerId: id })}
+          />
+        )}
+
+        {activePage === 'body-comp' && !isIntroLocked && (
+          <BodyCompPage
+            customers={db.customers}
+            readings={db.readings}
+            selectedCustomerId={activeCustomer?.id || ''}
+            onSelectCustomer={setActiveCustomerId}
+            onOpenAddReading={(customer, prefill) =>
+              setReadingModal({ open: true, customer, prefill: prefill || null })
+            }
+            onExtractScreenshot={async (customer, imageBase64, mimeType) => {
+              const extracted = await extractReadingFromImage(imageBase64, mimeType);
+              updateDb((prev) => ({
+                ...prev,
+                telemetry: {
+                  ...prev.telemetry,
+                  totalRequests: prev.telemetry.totalRequests + 1,
+                  succeededRequests: prev.telemetry.succeededRequests + 1,
+                  promptTokens: prev.telemetry.promptTokens + extracted.usage.promptTokens,
+                  outputTokens: prev.telemetry.outputTokens + extracted.usage.outputTokens,
+                  totalTokens: prev.telemetry.totalTokens + extracted.usage.totalTokens,
+                  lastModel: extracted.modelUsed,
+                  lastStatus: 'Vision extracted',
+                },
+              }));
+              setReadingModal({
+                open: true,
+                customer,
+                prefill: { ...extracted.reading, source_type: 'screenshot' },
+              });
+            }}
+          />
+        )}
+
+        {activePage === 'reports' && !isIntroLocked && (
+          <ReportsPage
+            coach={db.coach}
+            customers={db.customers}
+            readings={db.readings}
+            savedReports={db.savedReports}
+            selectedCustomerId={activeCustomer?.id || ''}
+            onSelectCustomer={setActiveCustomerId}
+            onSaveReport={(rep: Omit<SavedReport, 'id'>) => {
+              const created: SavedReport = { ...rep, id: `rep-${Date.now()}` };
+              updateDb((prev) => ({
+                ...prev,
+                savedReports: [created, ...prev.savedReports],
+              }));
+              const uid = authUserRef.current?.uid;
+              if (uid) {
+                void createSavedReportCloud(uid, created).catch((err) =>
+                  console.error('[HerbaRAJ createSavedReportCloud]', err)
+                );
+              }
+            }}
+            onDeleteReport={(id) => {
+              updateDb((prev) => ({
+                ...prev,
+                savedReports: prev.savedReports.filter((r) => r.id !== id),
+              }));
+              const uid = authUserRef.current?.uid;
+              if (uid) {
+                void deleteSavedReportCloud(uid, id).catch((err) =>
+                  console.error('[HerbaRAJ deleteSavedReportCloud]', err)
+                );
+              }
+            }}
+          />
+        )}
+
+        {activePage === 'followups' && !isIntroLocked && (
+          <FollowUpsPage
+            customers={db.customers}
+            followUps={db.followUps}
+            onSchedule={() => setFollowUpModal({ open: true, customerId: activeCustomer?.id })}
+            onComplete={(id) => {
+              const now = new Date().toISOString();
+              updateDb((prev) => ({
+                ...prev,
+                followUps: prev.followUps.map((f) =>
+                  f.id === id ? { ...f, status: 'completed', completed_at: now } : f
+                ),
+              }));
+              const uid = authUserRef.current?.uid;
+              if (uid) {
+                void completeFollowUpCloud(uid, id, now).catch((err) =>
+                  console.error('[HerbaRAJ completeFollowUpCloud]', err)
+                );
+              }
+            }}
+            onDelete={(id) => {
+              updateDb((prev) => ({
+                ...prev,
+                followUps: prev.followUps.filter((f) => f.id !== id),
+              }));
+              const uid = authUserRef.current?.uid;
+              if (uid) {
+                void deleteFollowUpCloud(uid, id).catch((err) =>
+                  console.error('[HerbaRAJ deleteFollowUpCloud]', err)
+                );
+              }
+            }}
+            onOpenCustomerMetrics={(id) => {
+              setActiveCustomerId(id);
+              setActivePage('body-comp');
+            }}
+          />
+        )}
+
+        {activePage === 'products' && (
+          <ProductsPage
+            customProducts={db.customProducts}
+            onAddProduct={() => setProductModal({ open: true, editing: null })}
+            onEditProduct={(product) => setProductModal({ open: true, editing: product })}
+            onAskHerbaAboutProduct={(product, viewStyle) => {
+              setActivePage('home');
+              void handleSendMessage(
+                `Explain "${product.name}" in ${viewStyle} style using our verified catalog entry and include its citation.`
+              );
+            }}
+            onAskHerbaAboutTopic={(topic, viewStyle) => {
+              setActivePage('home');
+              void handleSendMessage(
+                `Explain "${topic.title}" in ${viewStyle} style using our verified Herbalife Fitness Manual & Knowledge Base and include its citation.`
+              );
+            }}
+          />
+        )}
+
+        {activePage === 'insights' && !isIntroLocked && (
+          <InsightsPage
+            summary={dashboardSummary}
+            onNavigate={setActivePage}
+            onAskBriefing={() => {
+              setActivePage('home');
+              void handleSendMessage("Give me today's coaching summary and follow-up plan.");
+            }}
+            onCreateBestCertificate={(custId) => {
+              setActiveCustomerId(custId);
+              setActivePage('reports');
+            }}
+          />
+        )}
+
+        {activePage === 'settings' && !isIntroLocked && (
+          <SettingsPage
+            coach={db.coach}
+            settings={db.settings}
+            telemetry={db.telemetry}
+            fullDb={db}
+            memory={memory}
+            coachEmail={authUser.email || db.coach.email}
+            onUpdateCoach={(coach: CoachProfile) => {
+              const nextCoach = { ...coach, profileCompleted: true };
+              updateDb((prev) => ({ ...prev, coach: nextCoach }));
+              const uid = authUserRef.current?.uid;
+              if (uid) {
+                void updateCoachProfileCloud(uid, nextCoach).catch((err) =>
+                  console.error('[HerbaRAJ updateCoachProfileCloud]', err)
+                );
+              }
+            }}
+            onUpdateSettings={handleApplySettings}
+            onUpdateMemory={handleUpdateMemory}
+            onClearChatHistory={() => {
+              const idsToDelete = transcriptRef.current.map((m) => m.id);
+              const uid = authUserRef.current?.uid;
+              if (uid && idsToDelete.length > 0) {
+                void clearChatMessagesCloud(uid, idsToDelete).catch((err) =>
+                  console.error('[HerbaRAJ clearChatMessagesCloud]', err)
+                );
+              }
+              chatHistoryRef.current = [];
+              handleUpdateMemory({ ...memoryRef.current, lastSessionSummary: '' });
+              setTranscript([
+                {
+                  id: `fresh-${Date.now()}`,
+                  role: 'herba',
+                  text: buildProactiveBriefing(db),
+                  timestamp: new Date().toISOString(),
+                },
+              ]);
+            }}
+            onSwitchAccount={() => void handleSwitchAccount()}
+            onSignOut={() => void handleSignOut()}
+            onPreviewVoice={async (voiceName, language) => {
+              voiceRef.current?.unlockAudio();
+              const sample =
+                language === 'ta-IN'
+                  ? `வணக்கம் ${db.coach.name}! நான் ஹெர்பா. இன்று உங்கள் வாடிக்கையாளர்களின் ஆரோக்கிய முன்னேற்றத்தைப் பார்க்கலாமா?`
+                  : `Hello ${db.coach.name}, this is Herba speaking with the ${voiceName} voice. Ready to support your wellness coaching today.`;
+              await voiceRef.current?.speakText(sample, voiceName, language);
+            }}
+            onRestoreBackup={(restored) => {
+              const normalizedCoach: CoachProfile = {
+                ...restored.coach,
+                profileCompleted: true,
+              };
+              const restoredWithProfile: HerbaDatabase = {
+                ...restored,
+                coach: normalizedCoach,
+              };
+              dbRef.current = restoredWithProfile;
+              setDb(restoredWithProfile);
+              void saveDatabase(restoredWithProfile);
+              setActiveCustomerId(restoredWithProfile.customers[0]?.id || '');
+
+              const uid = authUserRef.current?.uid;
+              if (uid) {
+                void (async () => {
+                  try {
+                    await updateCoachProfileCloud(uid, normalizedCoach);
+                    await updateCoachSettingsCloud(uid, restoredWithProfile.settings);
+                    // Customers FIRST so Firestore customerExists() rule succeeds on dependent docs
+                    await Promise.all(
+                      restoredWithProfile.customers.map((c) => upsertCustomerCloud(uid, c))
+                    );
+                    await Promise.all([
+                      ...restoredWithProfile.readings.map((r) =>
+                        createReadingIfMissingCloud(uid, r)
+                      ),
+                      ...restoredWithProfile.followUps.map((f) =>
+                        createFollowUpIfMissingCloud(uid, f)
+                      ),
+                      ...restoredWithProfile.customProducts.map((p) =>
+                        upsertCustomProductCloud(uid, p, false)
+                      ),
+                      ...restoredWithProfile.savedReports.map((rep) =>
+                        createSavedReportIfMissingCloud(uid, rep)
+                      ),
+                    ]);
+                  } catch (err) {
+                    console.error('[HerbaRAJ cloud backup restore]', err);
+                  }
+                })();
+              }
+            }}
+            onResetToSampleData={() => {
+              const uid = authUserRef.current?.uid;
+              const fresh = createSeedDatabase();
+              const merged: HerbaDatabase = {
+                ...fresh,
+                coach: { ...db.coach, profileCompleted: true },
+                settings: db.settings,
+              };
+              dbRef.current = merged;
+              setDb(merged);
+              void saveDatabase(merged);
+              setActiveCustomerId(merged.customers[0]?.id || '');
+              if (uid) {
+                void seedStarterCustomersCloud(uid).catch((err) =>
+                  console.error('[HerbaRAJ seedStarterCustomersCloud]', err)
+                );
+              }
+            }}
+          />
+        )}
+      </main>
+
+      {/* Responsive Mobile Bottom Navigation Bar */}
+      <nav
+        aria-label="Mobile navigation"
+        className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-[#0F2A1D]/95 backdrop-blur border-t border-[#AEC3B0]/20 px-1.5 py-1.5 flex items-center justify-around overflow-x-auto"
+      >
+        {NAV_ITEMS.map((item) => {
+          const Icon = item.icon;
+          const active = activePage === item.id;
+          const locked = isIntroLocked && item.id !== 'home' && item.id !== 'products';
+          return (
+            <button
+              key={item.id}
+              type="button"
+              disabled={locked}
+              onClick={() => setActivePage(item.id)}
+              className={`flex flex-col items-center justify-center px-2 py-1 rounded-lg min-w-[46px] text-[10px] font-semibold transition-colors ${
+                active
+                  ? 'text-[#E3EED4] bg-[#375534]'
+                  : locked
+                  ? 'text-[#AEC3B0]/30'
+                  : 'text-[#AEC3B0]'
+              }`}
+            >
+              <Icon className="w-4 h-4 mb-0.5" />
+              <span className="truncate">{item.shortLabel}</span>
+            </button>
+          );
+        })}
+      </nav>
+
+      {/* Modals */}
+      {customerModal.open && (
+        <CustomerModal
+          initial={customerModal.editing}
+          onClose={() => setCustomerModal({ open: false, editing: null })}
+          onSave={(data, existingId) => {
+            if (existingId) {
+              editCustomer(existingId, data);
+            } else {
+              addCustomer(data);
+            }
+          }}
+        />
+      )}
+
+      {readingModal.open && readingModal.customer && (
+        <ReadingModal
+          customer={readingModal.customer}
+          prefill={readingModal.prefill}
+          onClose={() => setReadingModal({ open: false, customer: null, prefill: null })}
+          onSave={(reading) => addReading(reading)}
+        />
+      )}
+
+      {showHandoffReviewModal && handoffDraft && (
+        <HandoffReviewModal
+          draft={handoffDraft}
+          onClose={() => {
+            setShowHandoffReviewModal(false);
+            setHandoffDraft(null);
+            chatHistoryRef.current = [];
+          }}
+          onConfirmSave={(data) => {
+            const created = addCustomer(data);
+            setHandoffDraft(null);
+            chatHistoryRef.current = [];
+            setTranscript((prev) => [
+              ...prev,
+              {
+                id: `saved-intro-${Date.now()}`,
+                role: 'herba',
+                text: `Profile saved for ${created.name}! Returned to Coach Mode with full workspace access.`,
+                timestamp: new Date().toISOString(),
+              },
+            ]);
+            setAvatarEmotion('happy');
+          }}
+        />
+      )}
+
+      {productModal.open && (
+        <ProductModal
+          initial={productModal.editing}
+          categories={categories}
+          onClose={() => setProductModal({ open: false, editing: null })}
+          onSave={(prod) => {
+            const exists = Boolean(dbRef.current?.customProducts.some((p) => p.id === prod.id));
+            updateDb((prev) => ({
+              ...prev,
+              customProducts: exists
+                ? prev.customProducts.map((p) => (p.id === prod.id ? prod : p))
+                : [prod, ...prev.customProducts],
+            }));
+            const uid = authUserRef.current?.uid;
+            if (uid) {
+              void upsertCustomProductCloud(uid, prod, exists).catch((err) =>
+                console.error('[HerbaRAJ upsertCustomProductCloud]', err)
+              );
+            }
+          }}
+        />
+      )}
+
+      {followUpModal.open && (
+        <FollowUpModal
+          customers={db.customers}
+          defaultCustomerId={followUpModal.customerId}
+          onClose={() => setFollowUpModal({ open: false })}
+          onSave={(customerId, dueAt, summary) => {
+            addFollowUp({ customer_id: customerId, due_at: dueAt, summary, status: 'pending' });
+          }}
+        />
+      )}
+
+      <OfflineIndicator />
+    </div>
+  );
+}

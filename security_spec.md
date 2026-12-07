@@ -1,0 +1,23 @@
+# HerbaRAJ Security Specification (Phase 0 — Payload-First TDD)
+
+## 1. Data Invariants
+1. **Strict Coach Isolation (PII Protection):** All coach profiles, customer PII (`email`, `phone`, `notes`), body composition readings, follow-ups, reports, custom products, chat messages, and Herba memory live under `/coaches/{coachId}/...` and are readable/writable ONLY when `request.auth.uid == coachId` and `request.auth.token.email_verified == true`.
+2. **Master Gate Relational Sync:** No subcollection document (`/memory`, `/messages`, `/customers`, `/readings`, `/followUps`, `/customProducts`, `/savedReports`) may be read or written unless the parent `/coaches/{coachId}` document exists.
+3. **Referential Integrity:** Readings, follow-ups, and saved reports cannot be created with an orphaned `customer_id` — the referenced `/coaches/{coachId}/customers/{customer_id}` document MUST exist.
+4. **Immutability & Temporal Integrity:** `ownerId` and `createdAt` are immutable after creation. `createdAt == request.time` on create; `updatedAt == request.time` on create/update.
+5. **Terminal State Locking:** Follow-ups with `status == 'completed'` cannot be mutated back to `'pending'` or modified further.
+6. **Strict Schema & Bounds:** Every string field has an explicit `.size()` bound, every array has a `.size()` ceiling and element type check, every document ID is validated with `^[a-zA-Z0-9_\-]+$` (<= 128 chars), and unknown ("ghost") keys are rejected via `hasOnly`.
+
+## 2. The "Dirty Dozen" Adversarial Payloads (Must Return PERMISSION_DENIED)
+1. **Cross-Coach PII Read:** Authenticated Coach B requests `get` on `/coaches/coachA/customers/cust-1`.
+2. **Unverified Email Write:** Authenticated user with `email_verified: false` tries to create `/coaches/{uid}`.
+3. **Identity Spoofing:** Coach A tries to create `/coaches/coachA/customers/cust-1` with `ownerId: "coachB"`.
+4. **Ghost / Shadow Field Injection:** Coach A updates `/coaches/coachA` with an extra undeclared field `{ isAdmin: true }`.
+5. **ID Poisoning:** Coach A writes to `/coaches/coachA/customers/invalid$id!with..spaces` or a 200-char ID.
+6. **Client Timestamp Forgery:** Coach A creates `/coaches/coachA/messages/msg-1` with a forged client date instead of `request.time`.
+7. **Immortal Field Tampering:** Coach A updates `/coaches/coachA/customers/cust-1` attempting to modify `createdAt` or `ownerId`.
+8. **Orphaned Body Reading:** Coach A creates `/coaches/coachA/readings/read-1` pointing to `customer_id: "nonexistent-cust"`.
+9. **Terminal Follow-Up Rollback:** Coach A updates a follow-up whose `existing().status == 'completed'` back to `status: 'pending'`.
+10. **Array Exhaustion / Type Poisoning:** Coach A writes 30 items or a numeric element into `/coaches/coachA/memory/primary` `rememberedFacts`.
+11. **Value Poisoning on Allowed Update Key:** Coach A updates `voiceName` on `/coaches/coachA` with a 500-char string or boolean.
+12. **Blanket Unscoped List Scrape:** Coach B attempts to `list` `/coaches/coachA/customers` or `/coaches` root collection.

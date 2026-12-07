@@ -1,0 +1,432 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 0: Global Default-Deny Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Phase 3: Global Hardened Primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+    function incoming() {
+      return request.resource.data;
+    }
+    function existing() {
+      return resource.data;
+    }
+    function isSignedIn() {
+      return request.auth != null;
+    }
+    function isVerifiedUser() {
+      return isSignedIn()
+        && (
+          request.auth.token.email_verified == true
+          || request.auth.token.firebase.sign_in_provider == 'password'
+        );
+    }
+    function isVerifiedOwner(coachId) {
+      return isVerifiedUser() && request.auth.uid == coachId;
+    }
+    function coachExists(coachId) {
+      return exists(/databases/$(database)/documents/coaches/$(coachId));
+    }
+    function customerExists(coachId, customerId) {
+      return isValidId(customerId) && exists(/databases/$(database)/documents/coaches/$(coachId)/customers/$(customerId));
+    }
+    function isOptionalString(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+    function isOptionalNumberOrNull(data, field, minVal, maxVal) {
+      return !(field in data) || data[field] == null || (data[field] is number && data[field] >= minVal && data[field] <= maxVal);
+    }
+    function isOptionalStringOrNull(data, field, maxLen) {
+      return !(field in data) || data[field] == null || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    // Entity Validation Blueprints (Pillar 2)
+    function isValidCoachWorkspace(data, coachId) {
+      return data.keys().hasAll([
+          'ownerId', 'name', 'email', 'preferredUnits',
+          'voiceName', 'speechLanguage', 'avatarStyle', 'speakResponses',
+          'profileCompleted', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'name', 'email', 'phone', 'businessName',
+          'preferredLanguage', 'preferredUnits', 'profileCompleted',
+          'voiceName', 'speechLanguage', 'avatarStyle', 'speakResponses',
+          'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId == coachId && data.ownerId == request.auth.uid
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.email is string && data.email.size() <= 200
+        && isOptionalString(data, 'phone', 40)
+        && isOptionalString(data, 'businessName', 160)
+        && isOptionalString(data, 'preferredLanguage', 20)
+        && data.preferredUnits in ['metric', 'imperial']
+        && data.profileCompleted is bool
+        && data.voiceName is string && data.voiceName.size() >= 1 && data.voiceName.size() <= 40
+        && data.speechLanguage in ['auto', 'ta-IN', 'en-IN', 'en-US']
+        && data.avatarStyle in ['minimal_boy', 'handsome_boy', 'cute_robot', 'holo_blob']
+        && data.speakResponses is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidHerbaMemory(data, coachId) {
+      return data.keys().hasAll([
+          'ownerId', 'coachingStyleNotes', 'rememberedFacts',
+          'lastSessionSummary', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'coachingStyleNotes', 'rememberedFacts',
+          'lastSessionSummary', 'lastActiveCustomerId',
+          'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId == coachId && data.ownerId == request.auth.uid
+        && data.coachingStyleNotes is string && data.coachingStyleNotes.size() <= 2000
+        && data.rememberedFacts is list && data.rememberedFacts.size() <= 25
+        && (data.rememberedFacts.size() == 0 || (data.rememberedFacts[0] is string && data.rememberedFacts[0].size() <= 300))
+        && data.lastSessionSummary is string && data.lastSessionSummary.size() <= 2000
+        && isOptionalString(data, 'lastActiveCustomerId', 128)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidChatMessage(data, coachId) {
+      return data.keys().hasAll(['ownerId', 'role', 'text', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'role', 'text', 'toolsUsed', 'createdAt'])
+        && data.ownerId is string && data.ownerId == coachId && data.ownerId == request.auth.uid
+        && data.role in ['herba', 'user', 'system']
+        && data.text is string && data.text.size() >= 1 && data.text.size() <= 8000
+        && (!('toolsUsed' in data) || (
+          data.toolsUsed is list && data.toolsUsed.size() <= 10
+          && (data.toolsUsed.size() == 0 || (data.toolsUsed[0] is string && data.toolsUsed[0].size() <= 80))
+        ))
+        && data.createdAt is timestamp;
+    }
+
+    function isValidCustomer(data, coachId) {
+      return data.keys().hasAll([
+          'ownerId', 'name', 'status', 'consent_status', 'intake_source', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'name', 'email', 'phone', 'age', 'gender', 'height_cm',
+          'goal', 'secondary_goals', 'program_start_date', 'starting_weight_kg',
+          'current_weight_kg', 'latest_feeling', 'customer_words', 'intake_source',
+          'status', 'consent_status', 'consent_date', 'consent_note', 'notes',
+          'next_follow_up_at', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId == coachId && data.ownerId == request.auth.uid
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && isOptionalString(data, 'email', 200)
+        && isOptionalString(data, 'phone', 40)
+        && isOptionalNumberOrNull(data, 'age', 0, 140)
+        && isOptionalString(data, 'gender', 30)
+        && isOptionalNumberOrNull(data, 'height_cm', 40, 260)
+        && isOptionalString(data, 'goal', 400)
+        && isOptionalString(data, 'secondary_goals', 400)
+        && isOptionalString(data, 'program_start_date', 30)
+        && isOptionalNumberOrNull(data, 'starting_weight_kg', 10, 400)
+        && isOptionalNumberOrNull(data, 'current_weight_kg', 10, 400)
+        && isOptionalString(data, 'latest_feeling', 600)
+        && isOptionalString(data, 'customer_words', 600)
+        && data.intake_source in ['coach', 'customer_intro']
+        && data.status in ['new', 'active', 'follow-up-due', 'needs-support', 'paused', 'completed-goal', 'archived']
+        && data.consent_status in ['granted', 'pending', 'declined']
+        && isOptionalString(data, 'consent_date', 40)
+        && isOptionalString(data, 'consent_note', 400)
+        && isOptionalString(data, 'notes', 2000)
+        && isOptionalString(data, 'next_follow_up_at', 40)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBodyReading(data, coachId) {
+      return data.keys().hasAll(['ownerId', 'customer_id', 'measured_at', 'source_type', 'createdAt'])
+        && data.keys().hasOnly([
+          'ownerId', 'customer_id', 'measured_at', 'source_type',
+          'body_weight_kg', 'bmi', 'body_fat_percent', 'muscle_rate_percent',
+          'body_water_percent', 'bone_mass_kg', 'bmr_kcal', 'metabolic_age',
+          'visceral_fat', 'subcutaneous_fat_percent', 'protein_mass_kg',
+          'muscle_mass_kg', 'weight_without_fat_kg', 'skeletal_muscle_mass_kg',
+          'obesity_level', 'obesity_grade', 'source_notes', 'createdAt'
+        ])
+        && data.ownerId is string && data.ownerId == coachId && data.ownerId == request.auth.uid
+        && isValidId(data.customer_id)
+        && data.measured_at is string && data.measured_at.size() >= 4 && data.measured_at.size() <= 40
+        && data.source_type in ['manual', 'imported', 'device', 'screenshot']
+        && isOptionalNumberOrNull(data, 'body_weight_kg', 10, 400)
+        && isOptionalNumberOrNull(data, 'bmi', 5, 100)
+        && isOptionalNumberOrNull(data, 'body_fat_percent', 1, 80)
+        && isOptionalNumberOrNull(data, 'muscle_rate_percent', 1, 90)
+        && isOptionalNumberOrNull(data, 'body_water_percent', 10, 90)
+        && isOptionalNumberOrNull(data, 'bone_mass_kg', 0.2, 20)
+        && isOptionalNumberOrNull(data, 'bmr_kcal', 400, 6000)
+        && isOptionalNumberOrNull(data, 'metabolic_age', 5, 130)
+        && isOptionalNumberOrNull(data, 'visceral_fat', 0, 60)
+        && isOptionalNumberOrNull(data, 'subcutaneous_fat_percent', 0, 80)
+        && isOptionalNumberOrNull(data, 'protein_mass_kg', 1, 80)
+        && isOptionalNumberOrNull(data, 'muscle_mass_kg', 1, 150)
+        && isOptionalNumberOrNull(data, 'weight_without_fat_kg', 5, 250)
+        && isOptionalNumberOrNull(data, 'skeletal_muscle_mass_kg', 1, 150)
+        && isOptionalStringOrNull(data, 'obesity_level', 80)
+        && isOptionalStringOrNull(data, 'obesity_grade', 80)
+        && isOptionalStringOrNull(data, 'source_notes', 500)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidFollowUp(data, coachId) {
+      return data.keys().hasAll(['ownerId', 'customer_id', 'due_at', 'summary', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'ownerId', 'customer_id', 'due_at', 'completed_at', 'summary', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId == coachId && data.ownerId == request.auth.uid
+        && isValidId(data.customer_id)
+        && data.due_at is string && data.due_at.size() >= 4 && data.due_at.size() <= 40
+        && isOptionalString(data, 'completed_at', 40)
+        && data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 600
+        && data.status in ['pending', 'completed']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCustomProduct(data, coachId) {
+      return data.keys().hasAll([
+          'ownerId', 'name', 'category', 'short_description', 'detailed_description', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'name', 'category', 'market', 'sku_variants',
+          'short_description', 'detailed_description', 'nutrition_highlights',
+          'ingredients', 'preparation', 'usage_guidance', 'allergen_information',
+          'storage_information', 'source_reference', 'page_number',
+          'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId == coachId && data.ownerId == request.auth.uid
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 160
+        && data.category is string && data.category.size() >= 1 && data.category.size() <= 80
+        && (!('market' in data) || data.market in ['US', 'India', 'Global'])
+        && isOptionalString(data, 'sku_variants', 600)
+        && data.short_description is string && data.short_description.size() <= 600
+        && data.detailed_description is string && data.detailed_description.size() <= 3000
+        && isOptionalString(data, 'nutrition_highlights', 1000)
+        && isOptionalString(data, 'ingredients', 1500)
+        && isOptionalString(data, 'preparation', 1000)
+        && isOptionalString(data, 'usage_guidance', 1000)
+        && isOptionalString(data, 'allergen_information', 1000)
+        && isOptionalString(data, 'storage_information', 400)
+        && isOptionalString(data, 'source_reference', 300)
+        && isOptionalNumberOrNull(data, 'page_number', 0, 2000)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSavedReport(data, coachId) {
+      return data.keys().hasAll([
+          'ownerId', 'customer_id', 'customer_name', 'report_type', 'title', 'html', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'customer_id', 'customer_name', 'report_type', 'title', 'html', 'coach_note', 'createdAt'
+        ])
+        && data.ownerId is string && data.ownerId == coachId && data.ownerId == request.auth.uid
+        && isValidId(data.customer_id)
+        && data.customer_name is string && data.customer_name.size() >= 1 && data.customer_name.size() <= 120
+        && data.report_type in ['summary', 'certificate']
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
+        && data.html is string && data.html.size() >= 1 && data.html.size() <= 180000
+        && isOptionalString(data, 'coach_note', 2000)
+        && data.createdAt is timestamp;
+    }
+
+    // 1. Coach Workspace Root Document (Strictly Owner-Only PII)
+    match /coaches/{coachId} {
+      allow get: if isVerifiedOwner(coachId) && isValidId(coachId);
+      allow list: if false;
+      allow create: if isVerifiedOwner(coachId)
+        && isValidId(coachId)
+        && isValidCoachWorkspace(incoming(), coachId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedOwner(coachId)
+        && isValidId(coachId)
+        && isValidCoachWorkspace(incoming(), coachId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action: Update Coach Profile
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'email', 'phone', 'businessName', 'preferredLanguage',
+            'preferredUnits', 'profileCompleted', 'updatedAt'
+          ]) ||
+          // Action: Update Voice & Avatar Preferences
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'voiceName', 'speechLanguage', 'avatarStyle', 'speakResponses', 'updatedAt'
+          ])
+        );
+      allow delete: if false;
+
+      // 2. Persistent Herba Memory & Preferences
+      match /memory/{memoryId} {
+        allow get: if isVerifiedOwner(coachId) && isValidId(coachId) && isValidId(memoryId) && coachExists(coachId);
+        allow list: if isVerifiedOwner(coachId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(coachId)
+          && isValidId(coachId) && isValidId(memoryId)
+          && isValidHerbaMemory(incoming(), coachId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && coachExists(coachId);
+        allow update: if isVerifiedOwner(coachId)
+          && isValidId(coachId) && isValidId(memoryId)
+          && isValidHerbaMemory(incoming(), coachId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && coachExists(coachId)
+          && (
+            // Action: Update Coaching Style & Remembered Facts
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'coachingStyleNotes', 'rememberedFacts', 'updatedAt'
+            ]) ||
+            // Action: Update Session Context Summary
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'lastSessionSummary', 'lastActiveCustomerId', 'updatedAt'
+            ]) ||
+            // Action: Full Memory Sync
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'coachingStyleNotes', 'rememberedFacts', 'lastSessionSummary', 'lastActiveCustomerId', 'updatedAt'
+            ])
+          );
+        allow delete: if isVerifiedOwner(coachId) && isValidId(coachId) && isValidId(memoryId) && coachExists(coachId);
+      }
+
+      // 3. Persistent Chat Transcript Messages
+      match /messages/{messageId} {
+        allow get: if isVerifiedOwner(coachId) && isValidId(coachId) && isValidId(messageId) && coachExists(coachId);
+        allow list: if isVerifiedOwner(coachId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(coachId)
+          && isValidId(coachId) && isValidId(messageId)
+          && isValidChatMessage(incoming(), coachId)
+          && incoming().createdAt == request.time
+          && coachExists(coachId);
+        allow update: if false;
+        allow delete: if isVerifiedOwner(coachId) && isValidId(coachId) && isValidId(messageId) && coachExists(coachId);
+      }
+
+      // 4. Customer Profiles (Strict Owner-Only PII)
+      match /customers/{customerId} {
+        allow get: if isVerifiedOwner(coachId) && isValidId(coachId) && isValidId(customerId) && coachExists(coachId);
+        allow list: if isVerifiedOwner(coachId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(coachId)
+          && isValidId(coachId) && isValidId(customerId)
+          && isValidCustomer(incoming(), coachId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && coachExists(coachId);
+        allow update: if isVerifiedOwner(coachId)
+          && isValidId(coachId) && isValidId(customerId)
+          && isValidCustomer(incoming(), coachId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && coachExists(coachId)
+          && (
+            // Action: Update Customer Profile Details
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'name', 'email', 'phone', 'age', 'gender', 'height_cm',
+              'goal', 'secondary_goals', 'program_start_date', 'starting_weight_kg',
+              'current_weight_kg', 'latest_feeling', 'customer_words',
+              'status', 'consent_status', 'consent_date', 'consent_note', 'notes',
+              'next_follow_up_at', 'updatedAt'
+            ])
+          );
+        allow delete: if isVerifiedOwner(coachId) && isValidId(coachId) && isValidId(customerId) && coachExists(coachId);
+      }
+
+      // 5. Body Composition Readings (Requires Valid Parent Customer)
+      match /readings/{readingId} {
+        allow get: if isVerifiedOwner(coachId) && isValidId(coachId) && isValidId(readingId) && coachExists(coachId);
+        allow list: if isVerifiedOwner(coachId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(coachId)
+          && isValidId(coachId) && isValidId(readingId)
+          && isValidBodyReading(incoming(), coachId)
+          && incoming().createdAt == request.time
+          && coachExists(coachId)
+          && customerExists(coachId, incoming().customer_id);
+        allow update: if false;
+        allow delete: if isVerifiedOwner(coachId) && isValidId(coachId) && isValidId(readingId) && coachExists(coachId);
+      }
+
+      // 6. Follow-Ups (Requires Valid Parent Customer + Terminal Completed Lock)
+      match /followUps/{followUpId} {
+        allow get: if isVerifiedOwner(coachId) && isValidId(coachId) && isValidId(followUpId) && coachExists(coachId);
+        allow list: if isVerifiedOwner(coachId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(coachId)
+          && isValidId(coachId) && isValidId(followUpId)
+          && isValidFollowUp(incoming(), coachId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && coachExists(coachId)
+          && customerExists(coachId, incoming().customer_id);
+        allow update: if isVerifiedOwner(coachId)
+          && isValidId(coachId) && isValidId(followUpId)
+          && isValidFollowUp(incoming(), coachId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().customer_id == existing().customer_id
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && existing().status != 'completed'
+          && coachExists(coachId)
+          && (
+            // Action: Mark Follow-Up Completed
+            (incoming().status == 'completed' && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'completed_at', 'updatedAt'])) ||
+            // Action: Reschedule Pending Follow-Up
+            (incoming().status == 'pending' && incoming().diff(existing()).affectedKeys().hasOnly(['due_at', 'summary', 'updatedAt']))
+          );
+        allow delete: if isVerifiedOwner(coachId) && isValidId(coachId) && isValidId(followUpId) && coachExists(coachId);
+      }
+
+      // 7. Custom Coach Products
+      match /customProducts/{productId} {
+        allow get: if isVerifiedOwner(coachId) && isValidId(coachId) && isValidId(productId) && coachExists(coachId);
+        allow list: if isVerifiedOwner(coachId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(coachId)
+          && isValidId(coachId) && isValidId(productId)
+          && isValidCustomProduct(incoming(), coachId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && coachExists(coachId);
+        allow update: if isVerifiedOwner(coachId)
+          && isValidId(coachId) && isValidId(productId)
+          && isValidCustomProduct(incoming(), coachId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && coachExists(coachId)
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'category', 'market', 'sku_variants',
+            'short_description', 'detailed_description', 'nutrition_highlights',
+            'ingredients', 'preparation', 'usage_guidance', 'allergen_information',
+            'storage_information', 'source_reference', 'page_number', 'updatedAt'
+          ]);
+        allow delete: if isVerifiedOwner(coachId) && isValidId(coachId) && isValidId(productId) && coachExists(coachId);
+      }
+
+      // 8. Saved Reports & Certificates
+      match /savedReports/{reportId} {
+        allow get: if isVerifiedOwner(coachId) && isValidId(coachId) && isValidId(reportId) && coachExists(coachId);
+        allow list: if isVerifiedOwner(coachId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(coachId)
+          && isValidId(coachId) && isValidId(reportId)
+          && isValidSavedReport(incoming(), coachId)
+          && incoming().createdAt == request.time
+          && coachExists(coachId)
+          && customerExists(coachId, incoming().customer_id);
+        allow update: if false;
+        allow delete: if isVerifiedOwner(coachId) && isValidId(coachId) && isValidId(reportId) && coachExists(coachId);
+      }
+    }
+  }
+}
