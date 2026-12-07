@@ -541,6 +541,11 @@ async function createServer() {
   const app = express();
   app.use(express.json({ limit: '25mb' }));
 
+  // 0. Lightweight liveness probe for Google Cloud Run
+  app.get('/healthz', (_req, res) => {
+    res.status(200).json({ ok: true });
+  });
+
   // 1. Health & Diagnostics
   app.get('/api/herba/health', async (_req, res) => {
     const key = getApiKey();
