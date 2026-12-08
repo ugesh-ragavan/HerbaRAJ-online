@@ -2,11 +2,14 @@ import type {
   BodyCompositionReading,
   CatalogProduct,
   Customer,
+  CustomerSubTab,
   EngineSettings,
   FollowUp,
   HandoffDraft,
   HerbaDatabase,
   HerbaMemory,
+  NavPage,
+  SavedReport,
   TranscriptEntry,
 } from '../types';
 import {
@@ -22,6 +25,15 @@ import {
   compareReadings,
   getCoachDashboardSummary,
 } from './progressService';
+import {
+  buildGraphicalEmailHtml,
+  buildReportEmailDraft,
+  buildReportHtml,
+  downloadReportAsPng,
+  printReportAsPdf,
+} from './reportService';
+import { computeAgeFromDob } from '../utils/imageCompress';
+import type { VoiceEmailDraftPayload } from '../components/VoiceEmailDispatchModal';
 
 export function buildSystemPrompt(params: {
   db: HerbaDatabase;
@@ -100,6 +112,16 @@ export function buildSystemPrompt(params: {
     '- Step 3 (Persistent Memory): When the coach shares a lasting preference, routine, or asks you to remember something for future chats, call save_herba_memory so it persists in Firebase.',
     '- Customer profiles, readings, progress comparisons, wellness & macro calculations, follow-ups, reports, and coaching briefings via your declared tools.',
     '',
+    '[AUTONOMOUS HANDS-FREE VOICE EXECUTION]',
+    '- You are a proactive operator: whenever the coach asks to perform a workspace action, EXECUTE IT IMMEDIATELY using the appropriate tool instead of telling them to click manually:',
+    '  * "Show/open X\'s report" or "certificate" → call show_customer_report immediately.',
+    '  * "Send email to X" / "Email X their report / follow-up" → call send_customer_email immediately (opens pre-filled Email Dispatch with Gmail 1-tap send).',
+    '  * "Update X\'s weight / BMR / body fat / age / DOB / goal / parameters" → call update_customer_parameters immediately.',
+    '  * "Open X\'s photos / metrics / insights / follow-ups / settings" → call navigate_to_section immediately.',
+    '  * "Mark X\'s follow-up done / completed" → call complete_followup immediately.',
+    '  * "Export / download X\'s report as PDF or PNG" → call export_customer_report immediately.',
+    '- After executing a tool, confirm concisely in natural spoken language what was updated or opened.',
+    '',
     '[BOUNDARIES & SPEECH PACING]',
     '- Politely redirect unrelated topics (cars, travel, politics, movies, coding, finance) back to wellness and customer coaching in 1-2 short sentences — NEVER search the web for unrelated topics.',
     '- Never diagnose medical conditions, prescribe, advise stopping medications, or suggest extreme calorie restriction.',
@@ -132,6 +154,13 @@ export interface ToolExecutionContext {
   requestDeleteCustomer: (customer: Customer) => void;
   addReading: (r: Omit<BodyCompositionReading, 'id' | 'created_at'>) => BodyCompositionReading;
   addFollowUp: (f: Omit<FollowUp, 'id'>) => FollowUp;
+  completeFollowUp?: (followUpId: string) => void;
+  saveReport?: (report: Omit<SavedReport, 'id'>) => void;
+  selectCustomer?: (customerId: string) => void;
+  navigateTo?: (page: NavPage, subTab?: CustomerSubTab) => void;
+  openReportView?: (customerId: string, reportType: 'summary' | 'certificate', coachNote?: string) => void;
+  openPhotoStudio?: (customer: Customer) => void;
+  openEmailDispatch?: (draft: VoiceEmailDraftPayload) => void;
   startIntroMode: (name?: string) => void;
   endIntroMode: (openModal: boolean) => void;
   isCustomerIntroMode: () => boolean;
@@ -201,11 +230,19 @@ export async function executeHerbaTool(
           customer: { id: existing.id, name: existing.name, goal: existing.goal },
         };
       }
+      const dobStr = typeof args.dob === 'string' ? args.dob.trim().slice(0, 10) : '';
+      const resolvedAge =
+        typeof args.age === 'number'
+          ? args.age
+          : dobStr
+          ? computeAgeFromDob(dobStr)
+          : null;
       const created = ctx.addCustomer({
         name: custName,
         email: String(args.email || ''),
         phone: String(args.phone || ''),
-        age: typeof args.age === 'number' ? args.age : null,
+        age: resolvedAge,
+        dob: dobStr,
         gender: String(args.gender || ''),
         height_cm: typeof args.height_cm === 'number' ? args.height_cm : null,
         starting_weight_kg: typeof args.starting_weight_kg === 'number' ? args.starting_weight_kg : null,
@@ -235,6 +272,14 @@ export async function executeHerbaTool(
       if (args.email !== undefined) patch.email = String(args.email);
       if (args.phone !== undefined) patch.phone = String(args.phone);
       if (typeof args.age === 'number') patch.age = args.age;
+      if (args.dob !== undefined) {
+        const dobClean = String(args.dob || '').trim().slice(0, 10);
+        patch.dob = dobClean;
+        if (typeof args.age !== 'number' && dobClean) {
+          const calcAge = computeAgeFromDob(dobClean);
+          if (calcAge !== null) patch.age = calcAge;
+        }
+      }
       if (args.gender !== undefined) patch.gender = String(args.gender);
       if (typeof args.height_cm === 'number') patch.height_cm = args.height_cm;
       if (typeof args.current_weight_kg === 'number') patch.current_weight_kg = args.current_weight_kg;
@@ -515,6 +560,391 @@ export async function executeHerbaTool(
         status: 'customer_intro_ended',
         message: 'Returned to Coach Mode and opened the Review & Save Profile dialog if draft details exist.',
       };
+    }
+
+    case 'update_customer_parameters': {
+      const target = findCustomerByName(db.customers, String(args.customer_name || ''));
+      if (!target) return { error: `No customer found matching "${String(args.customer_name || '')}".` };
+
+      const profilePatch: Partial<Customer> = {};
+      if (typeof args.age === 'number') profilePatch.age = args.age;
+      if (args.dob !== undefined) {
+        const dobClean = String(args.dob || '').trim().slice(0, 10);
+        profilePatch.dob = dobClean;
+        if (typeof args.age !== 'number' && dobClean) {
+          const calcAge = computeAgeFromDob(dobClean);
+          if (calcAge !== null) profilePatch.age = calcAge;
+        }
+      }
+      if (args.gender !== undefined) profilePatch.gender = String(args.gender);
+      if (typeof args.height_cm === 'number') profilePatch.height_cm = args.height_cm;
+      if (args.email !== undefined) profilePatch.email = String(args.email);
+      if (args.phone !== undefined) profilePatch.phone = String(args.phone);
+      if (args.goal !== undefined) profilePatch.goal = String(args.goal);
+      if (args.status !== undefined) profilePatch.status = args.status as Customer['status'];
+      if (args.latest_feeling !== undefined) profilePatch.latest_feeling = String(args.latest_feeling);
+      if (args.notes !== undefined) profilePatch.notes = String(args.notes);
+      if (typeof args.starting_weight_kg === 'number') profilePatch.starting_weight_kg = args.starting_weight_kg;
+      if (typeof args.current_weight_kg === 'number') profilePatch.current_weight_kg = args.current_weight_kg;
+
+      const readingKeys = [
+        'body_weight_kg',
+        'bmr_kcal',
+        'bmi',
+        'body_fat_percent',
+        'visceral_fat',
+        'subcutaneous_fat_percent',
+        'muscle_rate_percent',
+        'body_water_percent',
+        'protein_mass_kg',
+        'bone_mass_kg',
+        'metabolic_age',
+        'muscle_mass_kg',
+        'weight_without_fat_kg',
+        'skeletal_muscle_mass_kg',
+        'obesity_level',
+        'obesity_grade',
+      ] as const;
+
+      const hasReadingParams = readingKeys.some((k) => args[k] !== undefined && args[k] !== null && args[k] !== '');
+
+      let updatedCustomer: Customer | null = target;
+      if (Object.keys(profilePatch).length > 0) {
+        updatedCustomer = ctx.updateCustomer(target.id, profilePatch);
+      }
+
+      let recordedReading: BodyCompositionReading | null = null;
+      if (hasReadingParams) {
+        const numOrNull = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+        const weightNum =
+          numOrNull(args.body_weight_kg) ?? numOrNull(args.current_weight_kg);
+        recordedReading = ctx.addReading({
+          customer_id: target.id,
+          measured_at:
+            typeof args.measured_at === 'string' && args.measured_at.trim()
+              ? args.measured_at.trim().slice(0, 10)
+              : new Date().toISOString().slice(0, 10),
+          source_type: 'manual',
+          body_weight_kg: weightNum,
+          bmr_kcal: numOrNull(args.bmr_kcal),
+          bmi: numOrNull(args.bmi),
+          body_fat_percent: numOrNull(args.body_fat_percent),
+          visceral_fat: numOrNull(args.visceral_fat),
+          subcutaneous_fat_percent: numOrNull(args.subcutaneous_fat_percent),
+          muscle_rate_percent: numOrNull(args.muscle_rate_percent),
+          body_water_percent: numOrNull(args.body_water_percent),
+          protein_mass_kg: numOrNull(args.protein_mass_kg),
+          bone_mass_kg: numOrNull(args.bone_mass_kg),
+          metabolic_age: numOrNull(args.metabolic_age),
+          muscle_mass_kg: numOrNull(args.muscle_mass_kg),
+          weight_without_fat_kg: numOrNull(args.weight_without_fat_kg),
+          skeletal_muscle_mass_kg: numOrNull(args.skeletal_muscle_mass_kg),
+          obesity_level: typeof args.obesity_level === 'string' ? args.obesity_level : null,
+          obesity_grade: typeof args.obesity_grade === 'string' ? args.obesity_grade : null,
+          source_notes: 'Updated via Herba voice command',
+        });
+      }
+
+      ctx.selectCustomer?.(target.id);
+
+      return {
+        status: 'parameters_updated',
+        customer_name: target.name,
+        profile_fields_updated: Object.keys(profilePatch),
+        reading_recorded: Boolean(recordedReading),
+        reading_date: recordedReading?.measured_at || null,
+        current_weight_kg:
+          recordedReading?.body_weight_kg ?? updatedCustomer?.current_weight_kg ?? null,
+        bmr_kcal: recordedReading?.bmr_kcal ?? null,
+      };
+    }
+
+    case 'show_customer_report': {
+      const target = findCustomerByName(db.customers, String(args.customer_name || ''));
+      if (!target) return { error: `No customer found matching "${String(args.customer_name || '')}".` };
+      const reportType: 'summary' | 'certificate' =
+        String(args.report_type || '').toLowerCase() === 'certificate' ? 'certificate' : 'summary';
+      const coachNote = typeof args.coach_note === 'string' ? args.coach_note : undefined;
+
+      const custReadings = db.readings
+        .filter((r) => r.customer_id === target.id)
+        .sort((a, b) => b.measured_at.localeCompare(a.measured_at));
+      const latest = custReadings[0] || null;
+      const previous = custReadings[1] || null;
+      const comp = compareReadings(latest, previous);
+      const wellness = calculateWellnessMetrics({
+        weight_kg: latest?.body_weight_kg ?? target.current_weight_kg ?? null,
+        height_cm: target.height_cm ?? null,
+        age: target.age ?? null,
+        gender: target.gender,
+        supplied_bmi: latest?.bmi ?? null,
+        supplied_bmr_kcal: latest?.bmr_kcal ?? null,
+      });
+
+      if (args.auto_save && ctx.saveReport) {
+        const html = buildReportHtml({
+          coach: db.coach,
+          customer: target,
+          latest,
+          previous,
+          readingsHistory: custReadings,
+          wellness,
+          coachNote: coachNote || '',
+          reportType,
+        });
+        ctx.saveReport({
+          customer_id: target.id,
+          customer_name: target.name,
+          report_type: reportType,
+          title: `${target.name} — ${
+            reportType === 'certificate' ? 'Best Progress Certificate' : 'Body Composition Summary'
+          }`,
+          created_at: new Date().toISOString(),
+          html,
+          coach_note: coachNote || '',
+        });
+      }
+
+      ctx.openReportView?.(target.id, reportType, coachNote);
+
+      return {
+        status: 'report_opened_on_screen',
+        customer: target.name,
+        report_type: reportType,
+        primary_parameters: {
+          age: target.age ?? null,
+          dob: target.dob || null,
+          weight_kg: latest?.body_weight_kg ?? target.current_weight_kg ?? null,
+          bmr_kcal: latest?.bmr_kcal ?? wellness.metrics.bmr_kcal ?? null,
+          updated_date: latest?.measured_at?.slice(0, 10) || target.updated_at.slice(0, 10),
+        },
+        progress_summary: comp.summaryLines,
+      };
+    }
+
+    case 'send_customer_email': {
+      const target = findCustomerByName(db.customers, String(args.customer_name || ''));
+      if (!target) return { error: `No customer found matching "${String(args.customer_name || '')}".` };
+
+      const rawType = String(args.email_type || 'report').toLowerCase();
+      const emailType: VoiceEmailDraftPayload['emailType'] =
+        rawType === 'certificate'
+          ? 'certificate'
+          : rawType === 'followup'
+          ? 'followup'
+          : rawType === 'custom'
+          ? 'custom'
+          : 'report';
+
+      const custReadings = db.readings
+        .filter((r) => r.customer_id === target.id)
+        .sort((a, b) => b.measured_at.localeCompare(a.measured_at));
+      const latest = custReadings[0] || null;
+      const previous = custReadings[1] || null;
+      const wellness = calculateWellnessMetrics({
+        weight_kg: latest?.body_weight_kg ?? target.current_weight_kg ?? null,
+        height_cm: target.height_cm ?? null,
+        age: target.age ?? null,
+        gender: target.gender,
+        supplied_bmi: latest?.bmi ?? null,
+        supplied_bmr_kcal: latest?.bmr_kcal ?? null,
+      });
+
+      const coachNote = typeof args.coach_note === 'string' ? args.coach_note : '';
+      const customMessage = typeof args.custom_message === 'string' ? args.custom_message : '';
+      const studio = db.coach.businessName || 'HerbaRAJ Wellness Studio';
+
+      let subject = typeof args.subject === 'string' ? args.subject.trim() : '';
+      let body = '';
+      let graphicalHtml: string | undefined;
+
+      if (emailType === 'report' || emailType === 'certificate') {
+        const repType = emailType === 'certificate' ? 'certificate' : 'summary';
+        const draft = buildReportEmailDraft({
+          coach: db.coach,
+          customer: target,
+          latest,
+          previous,
+          wellness,
+          coachNote: coachNote || customMessage,
+          reportType: repType,
+        });
+        subject = subject || draft.subject;
+        body = draft.body;
+        graphicalHtml = buildGraphicalEmailHtml({
+          coach: db.coach,
+          customer: target,
+          latest,
+          previous,
+          readingsHistory: custReadings,
+          wellness,
+          coachNote: coachNote || customMessage,
+          reportType: repType,
+        });
+      } else if (emailType === 'followup') {
+        subject = subject || `${studio}: Quick Wellness Check-in for ${target.name}`;
+        body = [
+          `Hi ${target.name},`,
+          '',
+          customMessage ||
+            `Just checking in on your wellness routine${target.goal ? ` toward ${target.goal}` : ''}! How are your energy, hydration, and meals feeling this week?`,
+          target.next_follow_up_at
+            ? `\nOur next scheduled check-in is ${target.next_follow_up_at.slice(0, 10)}.`
+            : '',
+          '',
+          'Warm regards,',
+          `${db.coach.name} — ${studio}`,
+          db.coach.phone ? `Phone: ${db.coach.phone}` : '',
+        ]
+          .filter((l, idx, arr) => !(l === '' && arr[idx - 1] === ''))
+          .join('\n');
+      } else {
+        subject = subject || `Message from ${db.coach.name} — ${studio}`;
+        body = [
+          `Hi ${target.name},`,
+          '',
+          customMessage || 'Hope you are having a wonderful and healthy week!',
+          '',
+          'Warm regards,',
+          `${db.coach.name} — ${studio}`,
+        ].join('\n');
+      }
+
+      ctx.selectCustomer?.(target.id);
+      ctx.openEmailDispatch?.({
+        customer: target,
+        emailType,
+        to: (target.email || '').trim(),
+        subject,
+        body,
+        graphicalHtml,
+        latest,
+        previous,
+        wellness,
+        coachNote: coachNote || customMessage,
+      });
+
+      return {
+        status: 'email_dispatch_opened',
+        customer: target.name,
+        to: target.email || '(missing — coach can enter email in dialog)',
+        subject,
+        email_type: emailType,
+        message:
+          'Opened the pre-filled Email Dispatch window on screen. Coach can review and tap Open Gmail or Download PNG & Open Gmail.',
+      };
+    }
+
+    case 'navigate_to_section': {
+      const section = String(args.section || '').trim().toLowerCase();
+      const target = args.customer_name
+        ? findCustomerByName(db.customers, String(args.customer_name))
+        : undefined;
+
+      if (target) {
+        ctx.selectCustomer?.(target.id);
+      }
+
+      if (section === 'photos') {
+        const photoCust = target || db.customers[0];
+        if (!photoCust) return { error: 'No customer found to open photos for.' };
+        ctx.navigateTo?.('customers', 'directory');
+        ctx.openPhotoStudio?.(photoCust);
+        return { status: 'opened_photos', customer: photoCust.name };
+      }
+      if (section === 'metrics' || section === 'body-comp') {
+        ctx.navigateTo?.('customers', 'metrics');
+        return { status: 'navigated', page: 'customers', sub_tab: 'metrics', customer: target?.name || null };
+      }
+      if (section === 'insights') {
+        ctx.navigateTo?.('customers', 'insights');
+        return { status: 'navigated', page: 'customers', sub_tab: 'insights' };
+      }
+      if (section === 'customers' || section === 'clients' || section === 'directory') {
+        ctx.navigateTo?.('customers', 'directory');
+        return { status: 'navigated', page: 'customers', sub_tab: 'directory', customer: target?.name || null };
+      }
+      const validPages: NavPage[] = ['home', 'customers', 'reports', 'followups', 'products', 'settings'];
+      const page = validPages.includes(section as NavPage) ? (section as NavPage) : 'home';
+      ctx.navigateTo?.(page);
+      return { status: 'navigated', page, customer: target?.name || null };
+    }
+
+    case 'complete_followup': {
+      const target = findCustomerByName(db.customers, String(args.customer_name || ''));
+      if (!target) return { error: `No customer found matching "${String(args.customer_name || '')}".` };
+      const hint = String(args.summary_hint || '').trim().toLowerCase();
+      const pending = db.followUps
+        .filter((f) => f.customer_id === target.id && f.status === 'pending')
+        .sort((a, b) => a.due_at.localeCompare(b.due_at));
+      const matched =
+        (hint ? pending.find((f) => f.summary.toLowerCase().includes(hint)) : null) || pending[0];
+      if (!matched) {
+        return { status: 'none_pending', message: `${target.name} has no pending follow-ups to complete.` };
+      }
+      ctx.completeFollowUp?.(matched.id);
+      return {
+        status: 'followup_completed',
+        customer: target.name,
+        summary: matched.summary,
+        due_at: matched.due_at,
+      };
+    }
+
+    case 'export_customer_report': {
+      const target = findCustomerByName(db.customers, String(args.customer_name || ''));
+      if (!target) return { error: `No customer found matching "${String(args.customer_name || '')}".` };
+      const format = String(args.format || 'pdf').toLowerCase() === 'png' ? 'png' : 'pdf';
+      const reportType: 'summary' | 'certificate' =
+        String(args.report_type || '').toLowerCase() === 'certificate' ? 'certificate' : 'summary';
+
+      const custReadings = db.readings
+        .filter((r) => r.customer_id === target.id)
+        .sort((a, b) => b.measured_at.localeCompare(a.measured_at));
+      const latest = custReadings[0] || null;
+      const previous = custReadings[1] || null;
+      const wellness = calculateWellnessMetrics({
+        weight_kg: latest?.body_weight_kg ?? target.current_weight_kg ?? null,
+        height_cm: target.height_cm ?? null,
+        age: target.age ?? null,
+        gender: target.gender,
+        supplied_bmi: latest?.bmi ?? null,
+        supplied_bmr_kcal: latest?.bmr_kcal ?? null,
+      });
+
+      if (format === 'png') {
+        const filename = downloadReportAsPng({
+          coach: db.coach,
+          customer: target,
+          latest,
+          previous,
+          wellness,
+          reportType,
+        });
+        return { status: 'exported_png', customer: target.name, filename: filename || 'report.png' };
+      }
+
+      const beforePhoto =
+        db.customerPhotos.find((p) => p.customer_id === target.id && p.photo_type === 'before') ||
+        null;
+      const afterPhoto =
+        db.customerPhotos
+          .filter((p) => p.customer_id === target.id && p.photo_type === 'after')
+          .sort((a, b) => b.captured_date.localeCompare(a.captured_date))[0] || null;
+
+      const html = buildReportHtml({
+        coach: db.coach,
+        customer: target,
+        latest,
+        previous,
+        readingsHistory: custReadings,
+        wellness,
+        reportType,
+        beforePhoto,
+        afterPhoto,
+      });
+      printReportAsPdf(`${target.name} Wellness Report`, html);
+      return { status: 'opened_pdf_print', customer: target.name, report_type: reportType };
     }
 
     default:

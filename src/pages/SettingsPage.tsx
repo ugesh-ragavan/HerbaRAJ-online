@@ -14,6 +14,8 @@ import {
   LogOut,
   Cloud,
   ArrowLeftRight,
+  BookOpen,
+  ChevronRight,
 } from 'lucide-react';
 import type {
   AvatarStyle,
@@ -24,6 +26,7 @@ import type {
   UsageTelemetry,
 } from '../types';
 import { PWAInstallButton } from '../components/PWAInstallButton';
+import { DocumentationSubPage } from '../components/DocumentationSubPage';
 
 interface SettingsPageProps {
   coach: CoachProfile;
@@ -70,6 +73,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   const [previewingLang, setPreviewingLang] = useState<'en-IN' | 'ta-IN' | null>(null);
   const [healthResult, setHealthResult] = useState<{ ok: boolean; message: string } | null>(null);
   const [restoreError, setRestoreError] = useState('');
+  const [showDocs, setShowDocs] = useState(false);
   const restoreInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
@@ -225,6 +229,10 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
 
   const inputClass =
     'w-full rounded-xl border border-[#C9D8C7] bg-white px-3.5 py-2 text-sm text-[#0F2A1D] focus:outline-none focus:border-[#375534]';
+
+  if (showDocs) {
+    return <DocumentationSubPage onBack={() => setShowDocs(false)} />;
+  }
 
   return (
     <div className="h-full flex flex-col bg-[#F2F6EE] text-[#0F2A1D] rounded-[18px] p-5 sm:p-6 overflow-y-auto space-y-5">
@@ -629,7 +637,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
 
         <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#F2F6EE]">
           <span className="text-[11px] text-[#4A6650]">
-            Conversation history syncs to Firebase automatically so chats resume smoothly.
+            Keeps your latest 100 messages synced in Firebase automatically (older messages auto-prune to stay free-tier friendly).
           </span>
           {!confirmClearHistory ? (
             <button
@@ -711,6 +719,19 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           </button>
         </div>
       </section>
+
+      {/* Compact Documentation Sub-page Link */}
+      <div className="flex items-center justify-center pt-1 pb-2">
+        <button
+          type="button"
+          onClick={() => setShowDocs(true)}
+          className="inline-flex items-center gap-1.5 text-xs font-bold text-[#375534] hover:text-[#0F2A1D] hover:underline underline-offset-4 cursor-pointer transition"
+        >
+          <BookOpen className="w-3.5 h-3.5" />
+          <span>HerbaRAJ Documentation &amp; Quick-Start Guide</span>
+          <ChevronRight className="w-3.5 h-3.5" />
+        </button>
+      </div>
     </div>
   );
 };

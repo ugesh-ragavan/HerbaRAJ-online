@@ -1,13 +1,14 @@
 import React from 'react';
 import { Award, MessageSquare, ArrowRight } from 'lucide-react';
-import type { NavPage } from '../types';
+import type { CustomerSubTab, NavPage } from '../types';
 import type { CoachDashboardSummary } from '../services/progressService';
 
 interface InsightsPageProps {
   summary: CoachDashboardSummary;
-  onNavigate: (page: NavPage) => void;
+  onNavigate: (page: NavPage, subTab?: CustomerSubTab) => void;
   onAskBriefing: () => void;
   onCreateBestCertificate: (customerId: string) => void;
+  embedded?: boolean;
 }
 
 export const InsightsPage: React.FC<InsightsPageProps> = ({
@@ -15,65 +16,82 @@ export const InsightsPage: React.FC<InsightsPageProps> = ({
   onNavigate,
   onAskBriefing,
   onCreateBestCertificate,
+  embedded = false,
 }) => {
   const kpiCards: Array<{
     label: string;
     value: number;
     color: string;
-    target: NavPage;
+    targetPage: NavPage;
+    targetSubTab?: CustomerSubTab;
     subtext: string;
   }> = [
     {
       label: 'Active Customers',
       value: summary.activeCount,
       color: 'text-[#6B9071]',
-      target: 'customers',
+      targetPage: 'customers',
+      targetSubTab: 'directory',
       subtext: 'Currently enrolled in active coaching',
     },
     {
       label: 'New This Week',
       value: summary.newCount,
       color: 'text-[#375534]',
-      target: 'customers',
+      targetPage: 'customers',
+      targetSubTab: 'directory',
       subtext: 'Added within the last 7 days',
     },
     {
       label: 'Follow-ups Due',
       value: summary.followUpsDueCount,
       color: 'text-[#0F2A1D]',
-      target: 'followups',
+      targetPage: 'followups',
       subtext: 'Scheduled due today or overdue',
     },
     {
       label: 'Progressing',
       value: summary.progressingCount,
       color: 'text-[#6B9071]',
-      target: 'body-comp',
+      targetPage: 'customers',
+      targetSubTab: 'metrics',
       subtext: 'Positive weight, fat, or muscle trend',
     },
     {
       label: 'Needs Support',
       value: summary.needingAttentionCount,
       color: 'text-[#D97757]',
-      target: 'customers',
+      targetPage: 'customers',
+      targetSubTab: 'directory',
       subtext: 'Missing follow-up date or needs check-in',
     },
     {
       label: 'Updated This Week',
       value: summary.updatedThisWeekCount,
       color: 'text-[#375534]',
-      target: 'body-comp',
+      targetPage: 'customers',
+      targetSubTab: 'metrics',
       subtext: 'Profiles updated in last 7 days',
     },
   ];
 
   return (
-    <div className="h-full flex flex-col bg-[#F2F6EE] text-[#0F2A1D] rounded-[18px] p-5 sm:p-6 overflow-y-auto space-y-5">
+    <div
+      className={
+        embedded
+          ? 'space-y-5'
+          : 'h-full flex flex-col bg-[#F2F6EE] text-[#0F2A1D] rounded-[18px] p-5 sm:p-6 overflow-y-auto space-y-5'
+      }
+    >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-extrabold tracking-tight text-[#0F2A1D]">Coach Insights</h1>
+          {embedded ? (
+            <h2 className="text-lg font-extrabold tracking-tight text-[#0F2A1D]">Coach Insights</h2>
+          ) : (
+            <h1 className="text-2xl font-extrabold tracking-tight text-[#0F2A1D]">Coach Insights</h1>
+          )}
           <p className="text-xs text-[#4A6650] mt-0.5">
-            Transparent weekly coaching overview computed directly from your local customer records.
+            Transparent weekly coaching overview computed directly from your customer records.
           </p>
         </div>
 
@@ -116,7 +134,7 @@ export const InsightsPage: React.FC<InsightsPageProps> = ({
             </div>
             <button
               type="button"
-              onClick={() => onNavigate(card.target)}
+              onClick={() => onNavigate(card.targetPage, card.targetSubTab)}
               className="self-start inline-flex items-center gap-1.5 rounded-xl border border-[#C9D8C7] bg-[#F2F6EE]/60 px-3 py-1.5 text-xs font-semibold text-[#0F2A1D] hover:bg-[#E3EED4] transition-colors cursor-pointer"
             >
               Open

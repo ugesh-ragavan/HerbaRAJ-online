@@ -113,7 +113,7 @@ service cloud.firestore {
           'ownerId', 'name', 'status', 'consent_status', 'intake_source', 'createdAt', 'updatedAt'
         ])
         && data.keys().hasOnly([
-          'ownerId', 'name', 'email', 'phone', 'age', 'gender', 'height_cm',
+          'ownerId', 'name', 'email', 'phone', 'age', 'dob', 'gender', 'height_cm',
           'goal', 'secondary_goals', 'program_start_date', 'starting_weight_kg',
           'current_weight_kg', 'latest_feeling', 'customer_words', 'intake_source',
           'status', 'consent_status', 'consent_date', 'consent_note', 'notes',
@@ -124,6 +124,7 @@ service cloud.firestore {
         && isOptionalString(data, 'email', 200)
         && isOptionalString(data, 'phone', 40)
         && isOptionalNumberOrNull(data, 'age', 0, 140)
+        && isOptionalString(data, 'dob', 20)
         && isOptionalString(data, 'gender', 30)
         && isOptionalNumberOrNull(data, 'height_cm', 40, 260)
         && isOptionalString(data, 'goal', 400)
@@ -240,6 +241,22 @@ service cloud.firestore {
         && data.createdAt is timestamp;
     }
 
+    function isValidCustomerPhoto(data, coachId) {
+      return data.keys().hasAll([
+          'ownerId', 'customer_id', 'photo_type', 'captured_date', 'image_data', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'customer_id', 'photo_type', 'captured_date', 'caption', 'image_data', 'createdAt'
+        ])
+        && data.ownerId is string && data.ownerId == coachId && data.ownerId == request.auth.uid
+        && isValidId(data.customer_id)
+        && data.photo_type in ['profile', 'before', 'after']
+        && data.captured_date is string && data.captured_date.size() >= 4 && data.captured_date.size() <= 40
+        && isOptionalString(data, 'caption', 240)
+        && data.image_data is string && data.image_data.size() >= 16 && data.image_data.size() <= 240000
+        && data.createdAt is timestamp;
+    }
+
     // 1. Coach Workspace Root Document (Strictly Owner-Only PII)
     match /coaches/{coachId} {
       allow get: if isVerifiedOwner(coachId) && isValidId(coachId);
@@ -335,7 +352,7 @@ service cloud.firestore {
           && (
             // Action: Update Customer Profile Details
             incoming().diff(existing()).affectedKeys().hasOnly([
-              'name', 'email', 'phone', 'age', 'gender', 'height_cm',
+              'name', 'email', 'phone', 'age', 'dob', 'gender', 'height_cm',
               'goal', 'secondary_goals', 'program_start_date', 'starting_weight_kg',
               'current_weight_kg', 'latest_feeling', 'customer_words',
               'status', 'consent_status', 'consent_date', 'consent_note', 'notes',
@@ -426,6 +443,20 @@ service cloud.firestore {
           && customerExists(coachId, incoming().customer_id);
         allow update: if false;
         allow delete: if isVerifiedOwner(coachId) && isValidId(coachId) && isValidId(reportId) && coachExists(coachId);
+      }
+
+      // 9. Customer Profile & Before/After Progress Photos (Requires Valid Parent Customer)
+      match /customerPhotos/{photoId} {
+        allow get: if isVerifiedOwner(coachId) && isValidId(coachId) && isValidId(photoId) && coachExists(coachId);
+        allow list: if isVerifiedOwner(coachId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(coachId)
+          && isValidId(coachId) && isValidId(photoId)
+          && isValidCustomerPhoto(incoming(), coachId)
+          && incoming().createdAt == request.time
+          && coachExists(coachId)
+          && customerExists(coachId, incoming().customer_id);
+        allow update: if false;
+        allow delete: if isVerifiedOwner(coachId) && isValidId(coachId) && isValidId(photoId) && coachExists(coachId);
       }
     }
   }

@@ -186,6 +186,11 @@
         "age": {
           "type": "number"
         },
+        "dob": {
+          "type": "string",
+          "maxLength": 20,
+          "description": "Optional customer date of birth (YYYY-MM-DD)."
+        },
         "gender": {
           "type": "string",
           "maxLength": 30
@@ -418,6 +423,45 @@
         }
       },
       "required": ["ownerId", "customer_id", "customer_name", "report_type", "title", "html", "createdAt"]
+    },
+    "CustomerPhotoRecord": {
+      "title": "CustomerPhotoRecord",
+      "description": "Compressed profile, baseline body before, or day-by-day body after photo linked to a customer owned by the coach.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "customer_id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "photo_type": {
+          "type": "string",
+          "enum": ["profile", "before", "after"]
+        },
+        "captured_date": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "caption": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "image_data": {
+          "type": "string",
+          "minLength": 16,
+          "maxLength": 240000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "customer_id", "photo_type", "captured_date", "image_data", "createdAt"]
     }
   },
   "firestore": {
@@ -452,6 +496,10 @@
     "/coaches/{coachId}/savedReports/{reportId}": {
       "schema": { "$ref": "#/entities/SavedReportRecord" },
       "description": "Saved progress summary reports and recognition certificates."
+    },
+    "/coaches/{coachId}/customerPhotos/{photoId}": {
+      "schema": { "$ref": "#/entities/CustomerPhotoRecord" },
+      "description": "Compressed customer profile, body before, and day-by-day body after progress photos."
     }
   }
 }

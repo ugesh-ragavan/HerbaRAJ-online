@@ -7,6 +7,7 @@ import type {
   CustomerStatus,
   HandoffDraft,
 } from '../types';
+import { computeAgeFromDob } from '../utils/imageCompress';
 
 interface ModalShellProps {
   title: string;
@@ -59,6 +60,7 @@ export const CustomerModal: React.FC<{
   const [email, setEmail] = useState(initial?.email || '');
   const [phone, setPhone] = useState(initial?.phone || '');
   const [age, setAge] = useState(initial?.age != null ? String(initial.age) : '');
+  const [dob, setDob] = useState(initial?.dob?.slice(0, 10) || '');
   const [gender, setGender] = useState(initial?.gender || '');
   const [heightCm, setHeightCm] = useState(initial?.height_cm != null ? String(initial.height_cm) : '');
   const [startWeight, setStartWeight] = useState(
@@ -78,12 +80,14 @@ export const CustomerModal: React.FC<{
     if (!name.trim()) return;
     const sw = startWeight ? Number(startWeight) : null;
     const cw = currWeight ? Number(currWeight) : sw;
+    const computedAge = age ? Number(age) : dob ? computeAgeFromDob(dob) : null;
     onSave(
       {
         name: name.trim(),
         email: email.trim(),
         phone: phone.trim(),
-        age: age ? Number(age) : null,
+        age: computedAge,
+        dob: dob.trim(),
         gender,
         height_cm: heightCm ? Number(heightCm) : null,
         starting_weight_kg: sw,
@@ -105,7 +109,7 @@ export const CustomerModal: React.FC<{
   return (
     <ModalShell
       title={initial ? `Edit Customer · ${initial.name}` : 'Add New Customer'}
-      subtitle="Saved locally in browser IndexedDB for offline-ready coaching."
+      subtitle="Synced securely to your private Firebase Cloud coaching workspace."
       onClose={onClose}
     >
       <form onSubmit={handleSubmit} className="space-y-3.5">
@@ -136,6 +140,22 @@ export const CustomerModal: React.FC<{
           <div>
             <label className={labelClass}>Age (years)</label>
             <input type="number" min={12} max={110} value={age} onChange={(e) => setAge(e.target.value)} className={inputClass} />
+          </div>
+          <div>
+            <label className={labelClass}>Date of Birth (optional)</label>
+            <input
+              type="date"
+              value={dob}
+              onChange={(e) => {
+                const nextDob = e.target.value;
+                setDob(nextDob);
+                if (!age && nextDob) {
+                  const calc = computeAgeFromDob(nextDob);
+                  if (calc !== null) setAge(String(calc));
+                }
+              }}
+              className={inputClass}
+            />
           </div>
           <div>
             <label className={labelClass}>Sex (for BMR & ref weight)</label>
@@ -191,54 +211,78 @@ export const CustomerModal: React.FC<{
 export const ReadingModal: React.FC<{
   customer: Customer;
   prefill?: Partial<BodyCompositionReading> | null;
+  existingReadings?: BodyCompositionReading[];
   onClose: () => void;
   onSave: (reading: Omit<BodyCompositionReading, 'id' | 'created_at'>) => void;
-}> = ({ customer, prefill, onClose, onSave }) => {
+}> = ({ customer, prefill, existingReadings = [], onClose, onSave }) => {
   const numStr = (v?: number | null) => (v !== null && v !== undefined ? String(v) : '');
-  const [measuredAt, setMeasuredAt] = useState(prefill?.measured_at || new Date().toISOString().slice(0, 10));
-  const [sourceType, setSourceType] = useState<BodyCompositionReading['source_type']>(
-    prefill?.source_type || 'manual'
+  const initialDate = (prefill?.measured_at || new Date().toISOString().slice(0, 10)).slice(0, 10);
+  const [measuredAt, setMeasuredAt] = useState(initialDate);
+
+  const existingForDate = existingReadings.find(
+    (r) => (r.measured_at || '').slice(0, 10) === measuredAt.slice(0, 10)
   );
-  const [weight, setWeight] = useState(numStr(prefill?.body_weight_kg));
-  const [bmi, setBmi] = useState(numStr(prefill?.bmi));
-  const [bmr, setBmr] = useState(numStr(prefill?.bmr_kcal));
-  const [bodyFat, setBodyFat] = useState(numStr(prefill?.body_fat_percent));
-  const [vfat, setVfat] = useState(numStr(prefill?.visceral_fat));
-  const [sfat, setSfat] = useState(numStr(prefill?.subcutaneous_fat_percent));
-  const [water, setWater] = useState(numStr(prefill?.body_water_percent));
-  const [muscleRate, setMuscleRate] = useState(numStr(prefill?.muscle_rate_percent));
-  const [proteinMass, setProteinMass] = useState(numStr(prefill?.protein_mass_kg));
-  const [boneMass, setBoneMass] = useState(numStr(prefill?.bone_mass_kg));
-  const [metaAge, setMetaAge] = useState(numStr(prefill?.metabolic_age));
-  const [muscleMass, setMuscleMass] = useState(numStr(prefill?.muscle_mass_kg));
-  const [fatFree, setFatFree] = useState(numStr(prefill?.weight_without_fat_kg));
-  const [skeletal, setSkeletal] = useState(numStr(prefill?.skeletal_muscle_mass_kg));
-  const [obesityLevel, setObesityLevel] = useState(prefill?.obesity_level || '');
-  const [obesityGrade, setObesityGrade] = useState(prefill?.obesity_grade || '');
-  const [notes, setNotes] = useState(prefill?.source_notes || '');
+  const initialSource = prefill ? prefill : existingForDate || null;
+
+  const [sourceType, setSourceType] = useState<BodyCompositionReading['source_type']>(
+    initialSource?.source_type || 'manual'
+  );
+  const [weight, setWeight] = useState(numStr(initialSource?.body_weight_kg));
+  const [bmi, setBmi] = useState(numStr(initialSource?.bmi));
+  const [bmr, setBmr] = useState(numStr(initialSource?.bmr_kcal));
+  const [bodyFat, setBodyFat] = useState(numStr(initialSource?.body_fat_percent));
+  const [vfat, setVfat] = useState(numStr(initialSource?.visceral_fat));
+  const [sfat, setSfat] = useState(numStr(initialSource?.subcutaneous_fat_percent));
+  const [water, setWater] = useState(numStr(initialSource?.body_water_percent));
+  const [muscleRate, setMuscleRate] = useState(numStr(initialSource?.muscle_rate_percent));
+  const [proteinMass, setProteinMass] = useState(numStr(initialSource?.protein_mass_kg));
+  const [boneMass, setBoneMass] = useState(numStr(initialSource?.bone_mass_kg));
+  const [metaAge, setMetaAge] = useState(numStr(initialSource?.metabolic_age));
+  const [muscleMass, setMuscleMass] = useState(numStr(initialSource?.muscle_mass_kg));
+  const [fatFree, setFatFree] = useState(numStr(initialSource?.weight_without_fat_kg));
+  const [skeletal, setSkeletal] = useState(numStr(initialSource?.skeletal_muscle_mass_kg));
+  const [obesityLevel, setObesityLevel] = useState(initialSource?.obesity_level || '');
+  const [obesityGrade, setObesityGrade] = useState(initialSource?.obesity_grade || '');
+  const [notes, setNotes] = useState(initialSource?.source_notes || '');
+
+  const applyReadingToForm = (src: Partial<BodyCompositionReading> | null) => {
+    setWeight(numStr(src?.body_weight_kg));
+    setBmi(numStr(src?.bmi));
+    setBmr(numStr(src?.bmr_kcal));
+    setBodyFat(numStr(src?.body_fat_percent));
+    setVfat(numStr(src?.visceral_fat));
+    setSfat(numStr(src?.subcutaneous_fat_percent));
+    setWater(numStr(src?.body_water_percent));
+    setMuscleRate(numStr(src?.muscle_rate_percent));
+    setProteinMass(numStr(src?.protein_mass_kg));
+    setBoneMass(numStr(src?.bone_mass_kg));
+    setMetaAge(numStr(src?.metabolic_age));
+    setMuscleMass(numStr(src?.muscle_mass_kg));
+    setFatFree(numStr(src?.weight_without_fat_kg));
+    setSkeletal(numStr(src?.skeletal_muscle_mass_kg));
+    setObesityLevel(src?.obesity_level || '');
+    setObesityGrade(src?.obesity_grade || '');
+    setNotes(src?.source_notes || '');
+    setSourceType(src?.source_type || 'manual');
+  };
 
   useEffect(() => {
     if (prefill) {
-      setWeight(numStr(prefill.body_weight_kg));
-      setBmi(numStr(prefill.bmi));
-      setBmr(numStr(prefill.bmr_kcal));
-      setBodyFat(numStr(prefill.body_fat_percent));
-      setVfat(numStr(prefill.visceral_fat));
-      setSfat(numStr(prefill.subcutaneous_fat_percent));
-      setWater(numStr(prefill.body_water_percent));
-      setMuscleRate(numStr(prefill.muscle_rate_percent));
-      setProteinMass(numStr(prefill.protein_mass_kg));
-      setBoneMass(numStr(prefill.bone_mass_kg));
-      setMetaAge(numStr(prefill.metabolic_age));
-      setMuscleMass(numStr(prefill.muscle_mass_kg));
-      setFatFree(numStr(prefill.weight_without_fat_kg));
-      setSkeletal(numStr(prefill.skeletal_muscle_mass_kg));
-      setObesityLevel(prefill.obesity_level || '');
-      setObesityGrade(prefill.obesity_grade || '');
-      setNotes(prefill.source_notes || '');
-      if (prefill.source_type) setSourceType(prefill.source_type);
+      applyReadingToForm(prefill);
+      if (prefill.measured_at) setMeasuredAt(prefill.measured_at.slice(0, 10));
     }
   }, [prefill]);
+
+  const handleDateChange = (nextDate: string) => {
+    setMeasuredAt(nextDate);
+    // For manual entry (no screenshot prefill), load any existing entry for that date so edits overwrite cleanly
+    if (!prefill) {
+      const match = existingReadings.find(
+        (r) => (r.measured_at || '').slice(0, 10) === nextDate.slice(0, 10)
+      );
+      applyReadingToForm(match || null);
+    }
+  };
 
   const toNum = (s: string) => (s.trim() === '' ? null : Number(s));
 
@@ -246,7 +290,7 @@ export const ReadingModal: React.FC<{
     e.preventDefault();
     onSave({
       customer_id: customer.id,
-      measured_at: measuredAt,
+      measured_at: measuredAt.slice(0, 10),
       source_type: sourceType,
       body_weight_kg: toNum(weight),
       bmi: toNum(bmi),
@@ -281,10 +325,15 @@ export const ReadingModal: React.FC<{
       maxWidthClass="max-w-2xl"
     >
       <form onSubmit={handleSubmit} className="space-y-3.5">
+        {existingForDate && (
+          <div className="rounded-xl bg-[#E3EED4]/80 border border-[#6B9071]/50 px-3 py-2 text-xs font-medium text-[#0F2A1D]">
+            An entry already exists for <strong>{measuredAt}</strong> &mdash; saving will overwrite updated values for this date (no duplicate entry).
+          </div>
+        )}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
           <div className="col-span-2">
             <label className={labelClass}>Reading Date</label>
-            <input type="date" value={measuredAt} onChange={(e) => setMeasuredAt(e.target.value)} className={inputClass} />
+            <input type="date" value={measuredAt} onChange={(e) => handleDateChange(e.target.value)} className={inputClass} />
           </div>
           <div className="col-span-2">
             <label className={labelClass}>Source</label>

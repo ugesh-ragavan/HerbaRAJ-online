@@ -85,6 +85,7 @@ const HERBA_TOOLS: FunctionDeclaration[] = [
         email: { type: Type.STRING },
         phone: { type: Type.STRING },
         age: { type: Type.NUMBER },
+        dob: { type: Type.STRING, description: 'Optional date of birth in YYYY-MM-DD format.' },
         gender: { type: Type.STRING, description: 'Male, Female, or Other.' },
         height_cm: { type: Type.NUMBER },
         starting_weight_kg: { type: Type.NUMBER },
@@ -107,6 +108,7 @@ const HERBA_TOOLS: FunctionDeclaration[] = [
         email: { type: Type.STRING },
         phone: { type: Type.STRING },
         age: { type: Type.NUMBER },
+        dob: { type: Type.STRING, description: 'Optional date of birth YYYY-MM-DD.' },
         gender: { type: Type.STRING },
         height_cm: { type: Type.NUMBER },
         current_weight_kg: { type: Type.NUMBER },
@@ -292,6 +294,125 @@ const HERBA_TOOLS: FunctionDeclaration[] = [
       properties: {
         open_review_modal: { type: Type.BOOLEAN },
       },
+    },
+  },
+  {
+    name: 'update_customer_parameters',
+    description:
+      'Autonomously update any combination of a customer profile details (age, dob, gender, height_cm, email, phone, goal, status, latest_feeling, notes, starting_weight_kg, current_weight_kg) AND/OR record new body-composition scale parameters (body_weight_kg, bmr_kcal, bmi, body_fat_percent, visceral_fat, subcutaneous_fat_percent, muscle_rate_percent, body_water_percent, protein_mass_kg, bone_mass_kg, metabolic_age, muscle_mass_kg, weight_without_fat_kg, skeletal_muscle_mass_kg, obesity_level, obesity_grade, measured_at) in a single voice command.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        customer_name: { type: Type.STRING, description: 'Customer name to update.' },
+        age: { type: Type.NUMBER },
+        dob: { type: Type.STRING, description: 'Optional date of birth YYYY-MM-DD.' },
+        gender: { type: Type.STRING },
+        height_cm: { type: Type.NUMBER },
+        email: { type: Type.STRING },
+        phone: { type: Type.STRING },
+        goal: { type: Type.STRING },
+        status: { type: Type.STRING },
+        latest_feeling: { type: Type.STRING },
+        notes: { type: Type.STRING },
+        starting_weight_kg: { type: Type.NUMBER },
+        current_weight_kg: { type: Type.NUMBER },
+        measured_at: { type: Type.STRING, description: 'Reading date YYYY-MM-DD (defaults to today).' },
+        body_weight_kg: { type: Type.NUMBER },
+        bmr_kcal: { type: Type.NUMBER },
+        bmi: { type: Type.NUMBER },
+        body_fat_percent: { type: Type.NUMBER },
+        visceral_fat: { type: Type.NUMBER },
+        subcutaneous_fat_percent: { type: Type.NUMBER },
+        muscle_rate_percent: { type: Type.NUMBER },
+        body_water_percent: { type: Type.NUMBER },
+        protein_mass_kg: { type: Type.NUMBER },
+        bone_mass_kg: { type: Type.NUMBER },
+        metabolic_age: { type: Type.NUMBER },
+        muscle_mass_kg: { type: Type.NUMBER },
+        weight_without_fat_kg: { type: Type.NUMBER },
+        skeletal_muscle_mass_kg: { type: Type.NUMBER },
+        obesity_level: { type: Type.STRING },
+        obesity_grade: { type: Type.STRING },
+      },
+      required: ['customer_name'],
+    },
+  },
+  {
+    name: 'show_customer_report',
+    description:
+      'Autonomously open the Reports page directly for a specific customer on screen, selecting them and loading their primary-metric wellness summary or progress certificate.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        customer_name: { type: Type.STRING, description: 'Customer name whose report should be displayed.' },
+        report_type: { type: Type.STRING, description: 'summary or certificate (default summary).' },
+        coach_note: { type: Type.STRING, description: 'Optional coach note to prefill on the report.' },
+        auto_save: { type: Type.BOOLEAN, description: 'Set true to also save a snapshot of this report to Firestore.' },
+      },
+      required: ['customer_name'],
+    },
+  },
+  {
+    name: 'send_customer_email',
+    description:
+      'Prepare a ready-to-send email (wellness report, certificate, follow-up reminder, or custom coaching message) for a customer and immediately open the Email Dispatch dialog on screen with To, Subject, Body, and Gmail launch buttons pre-filled.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        customer_name: { type: Type.STRING, description: 'Customer name to email.' },
+        email_type: {
+          type: Type.STRING,
+          description: 'report, certificate, followup, or custom (default report).',
+        },
+        subject: { type: Type.STRING, description: 'Optional custom subject line.' },
+        custom_message: { type: Type.STRING, description: 'Optional custom email body or coaching message.' },
+        coach_note: { type: Type.STRING, description: 'Optional coach note included inside a report/certificate email.' },
+      },
+      required: ['customer_name'],
+    },
+  },
+  {
+    name: 'navigate_to_section',
+    description:
+      'Hands-free navigation to any app section or customer subpage (home, customers, metrics, insights, photos, reports, followups, products, settings), optionally focusing a specific customer.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        section: {
+          type: Type.STRING,
+          description: 'One of: home, customers, metrics, insights, photos, reports, followups, products, settings.',
+        },
+        customer_name: {
+          type: Type.STRING,
+          description: 'Optional customer name to select (or open Photo Studio / Metrics / Report for).',
+        },
+      },
+      required: ['section'],
+    },
+  },
+  {
+    name: 'complete_followup',
+    description: 'Mark a customer pending follow-up check-in as completed by voice command.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        customer_name: { type: Type.STRING, description: 'Customer whose follow-up should be marked completed.' },
+        summary_hint: { type: Type.STRING, description: 'Optional keyword to match a specific follow-up.' },
+      },
+      required: ['customer_name'],
+    },
+  },
+  {
+    name: 'export_customer_report',
+    description: 'Export a customer wellness report or certificate immediately as PDF (print dialog) or PNG download.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        customer_name: { type: Type.STRING, description: 'Customer name.' },
+        format: { type: Type.STRING, description: 'pdf or png.' },
+        report_type: { type: Type.STRING, description: 'summary or certificate (default summary).' },
+      },
+      required: ['customer_name', 'format'],
     },
   },
 ];

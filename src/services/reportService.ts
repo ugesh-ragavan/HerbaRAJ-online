@@ -1,7 +1,6 @@
-import type { BodyCompositionReading, CoachProfile, Customer } from '../types';
+import type { BodyCompositionReading, CoachProfile, Customer, CustomerPhoto } from '../types';
 import {
   ALL_METRIC_SPECS,
-  KEY_METRIC_SPECS,
   compareReadings,
   type WellnessCalculationResult,
 } from './progressService';
@@ -15,6 +14,58 @@ function esc(str: string): string {
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;');
+}
+
+interface PrimarySummaryItems {
+  ageText: string;
+  dobText: string | null;
+  weightText: string;
+  weightDeltaText: string;
+  bmrText: string;
+  updatedDate: string;
+}
+
+function getPrimaryParameters(
+  customer: Customer,
+  latest: BodyCompositionReading | null,
+  deltas: Record<string, number>,
+  wellness?: WellnessCalculationResult | null
+): PrimarySummaryItems {
+  const ageText = customer.age != null ? `${customer.age} yrs` : 'Not set';
+  const dobText = customer.dob && customer.dob.trim() ? customer.dob.trim().slice(0, 10) : null;
+
+  const weightVal = latest?.body_weight_kg ?? customer.current_weight_kg ?? null;
+  const weightText = weightVal != null ? `${weightVal} kg` : 'Not recorded';
+  const wDelta = deltas.body_weight_kg;
+  const weightDeltaText =
+    typeof wDelta === 'number' && wDelta !== 0
+      ? `${wDelta > 0 ? '↑' : '↓'} ${Math.abs(wDelta)} kg vs prev`
+      : '';
+
+  const recordedBmr = latest?.bmr_kcal ?? null;
+  const estimatedBmr = wellness?.metrics.bmr_kcal ?? null;
+  const bmrText =
+    recordedBmr != null
+      ? `${recordedBmr} kcal`
+      : estimatedBmr != null
+      ? `${estimatedBmr} kcal (est.)`
+      : 'Not recorded';
+
+  const updatedDate =
+    latest?.measured_at?.slice(0, 10) ||
+    customer.updated_at?.slice(0, 10) ||
+    new Date().toISOString().slice(0, 10);
+
+  return { ageText, dobText, weightText, weightDeltaText, bmrText, updatedDate };
+}
+
+function getSecondaryMetricSpecs(latest: BodyCompositionReading | null) {
+  return ALL_METRIC_SPECS.filter(
+    (s) =>
+      s.field !== 'body_weight_kg' &&
+      s.field !== 'bmr_kcal' &&
+      (s.isKey || (latest && latest[s.field] != null && latest[s.field] !== ''))
+  );
 }
 
 function buildTrendSvgInline(
@@ -77,6 +128,8 @@ export function buildReportHtml(params: {
   wellness?: WellnessCalculationResult | null;
   coachNote?: string;
   reportType?: 'summary' | 'certificate';
+  beforePhoto?: CustomerPhoto | null;
+  afterPhoto?: CustomerPhoto | null;
 }): string {
   const {
     coach,
@@ -87,10 +140,13 @@ export function buildReportHtml(params: {
     wellness,
     coachNote = '',
     reportType = 'summary',
+    beforePhoto = null,
+    afterPhoto = null,
   } = params;
 
   const { deltas, summaryLines } = compareReadings(latest, previous);
-  const dateStr = latest?.measured_at?.slice(0, 10) || new Date().toISOString().slice(0, 10);
+  const primary = getPrimaryParameters(customer, latest, deltas, wellness);
+  const dateStr = primary.updatedDate;
 
   if (reportType === 'certificate') {
     const highlights = summaryLines.map((l) => `<li>${esc(l)}</li>`).join('');
@@ -115,10 +171,56 @@ export function buildReportHtml(params: {
         ${coachNote ? `<div style="font-style:italic;color:#375534;font-size:13px;text-align:center;margin:16px 0;">"${esc(coachNote)}"</div>` : ''}
         <div style="display:flex;justify-content:space-between;align-items:flex-end;margin-top:30px;padding-top:16px;border-top:1px solid #C9D8C7;font-size:12px;color:#4A6650;">
           <div><strong style="color:#0F2A1D;">${esc(coach.name)}</strong><br/>Wellness Coach</div>
-          <div style="text-align:right;">Date: <strong>${esc(dateStr)}</strong></div>
+          <div style="text-align:right;">Updated: <strong>${esc(dateStr)}</strong></div>
         </div>
       </div>`;
   }
+
+  // Section 1: Primary Parameters Strip (Age, Optional DOB, Weight kg, BMR, Updated Date)
+  const primaryCards: Array<{ label: string; value: string; sub?: string; highlight?: boolean }> = [
+    { label: 'Age', value: primary.ageText },
+    ...(primary.dobText ? [{ label: 'DOB', value: primary.dobText }] : []),
+    { label: 'Weight', value: primary.weightText, sub: primary.weightDeltaText, highlight: true },
+    { label: 'BMR', value: primary.bmrText, highlight: true },
+    { label: 'Updated Date', value: primary.updatedDate },
+  ];
+
+  const primaryHtml = `
+    <div style="margin-bottom:18px;">
+      <div style="font-size:11px;font-weight:800;letter-spacing:0.8px;text-transform:uppercase;color:#375534;margin-bottom:8px;">Primary Parameters</div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:10px;">
+        ${primaryCards
+          .map(
+            (card) => `
+          <div style="background:${card.highlight ? '#E3EED4' : '#F2F6EE'};border:1.5px solid ${card.highlight ? '#375534' : '#C9D8C7'};border-radius:10px;padding:10px 12px;">
+            <div style="font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:0.5px;color:#4A6650;">${esc(card.label)}</div>
+            <div style="font-size:18px;font-weight:800;color:#0F2A1D;margin-top:3px;">${esc(card.value)}</div>
+            ${card.sub ? `<div style="font-size:11px;font-weight:700;color:#375534;margin-top:2px;">${esc(card.sub)}</div>` : ''}
+          </div>`
+          )
+          .join('')}
+      </div>
+    </div>`;
+
+  // Section 2: Rest of the Parameters
+  const secondarySpecs = getSecondaryMetricSpecs(latest);
+  const secondaryCards = secondarySpecs
+    .map((spec) => {
+      const val = latest ? latest[spec.field] : null;
+      const isRec = val !== null && val !== undefined && val !== '';
+      const valStr = isRec ? `${val} ${spec.unit}`.trim() : 'Not recorded';
+      const delta = deltas[spec.field];
+      const deltaHtml =
+        typeof delta === 'number' && delta !== 0
+          ? `<div style="font-size:11px;font-weight:700;color:#375534;margin-top:3px;">${delta > 0 ? '↑' : '↓'} ${Math.abs(delta)} ${spec.unit} vs prev</div>`
+          : '';
+      return `<div style="background:${isRec ? '#F2F6EE' : '#FAFAFA'};border:1px solid ${isRec ? '#6B9071' : '#DCE5DC'};border-radius:10px;padding:10px 12px;">
+        <div style="font-size:11px;font-weight:600;color:#4A6650;">${esc(spec.label)}</div>
+        <div style="font-size:15px;font-weight:800;color:${isRec ? '#0F2A1D' : '#8A9E8E'};margin-top:3px;">${esc(valStr)}</div>
+        ${deltaHtml}
+      </div>`;
+    })
+    .join('');
 
   const ordered = [...readingsHistory].sort((a, b) => a.measured_at.localeCompare(b.measured_at));
   const weightPts = ordered
@@ -136,32 +238,28 @@ export function buildReportHtml(params: {
         </div>`
       : '';
 
-  const recordedCards = ALL_METRIC_SPECS.filter(
-    (s) => s.isKey || (latest && latest[s.field] != null && latest[s.field] !== '')
-  )
-    .map((spec) => {
-      const val = latest ? latest[spec.field] : null;
-      const isRec = val !== null && val !== undefined && val !== '';
-      const valStr = isRec ? `${val} ${spec.unit}`.trim() : 'Not recorded';
-      const delta = deltas[spec.field];
-      const deltaHtml =
-        typeof delta === 'number' && delta !== 0
-          ? `<div style="font-size:11px;font-weight:700;color:#375534;margin-top:3px;">${delta > 0 ? '↑' : '↓'} ${Math.abs(delta)} ${spec.unit} vs previous</div>`
-          : '';
-      return `<div style="background:${isRec ? '#F2F6EE' : '#FAFAFA'};border:1px solid ${isRec ? '#6B9071' : '#DCE5DC'};border-radius:10px;padding:10px 12px;">
-        <div style="font-size:11px;font-weight:600;color:#4A6650;">${esc(spec.label)}</div>
-        <div style="font-size:16px;font-weight:800;color:${isRec ? '#0F2A1D' : '#8A9E8E'};margin-top:3px;">${esc(valStr)}</div>
-        ${deltaHtml}
-      </div>`;
-    })
-    .join('');
+  const photosHtml =
+    beforePhoto && afterPhoto
+      ? `<div style="margin-top:16px;border:1px solid #C9D8C7;border-radius:12px;padding:14px 16px;background:#F2F6EE;">
+          <div style="font-size:11px;font-weight:800;letter-spacing:0.8px;text-transform:uppercase;color:#375534;margin-bottom:10px;">Body Transformation (Before vs. Latest After)</div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+            <div style="background:#FFFFFF;border:1px solid #C9D8C7;border-radius:10px;overflow:hidden;">
+              <div style="padding:6px 10px;background:#0F2A1D;color:#F5F9EF;font-size:11px;font-weight:700;">BEFORE · ${esc(beforePhoto.captured_date)}</div>
+              <img src="${beforePhoto.image_data}" alt="Before" style="width:100%;height:220px;object-fit:cover;display:block;" />
+            </div>
+            <div style="background:#FFFFFF;border:1px solid #6B9071;border-radius:10px;overflow:hidden;">
+              <div style="padding:6px 10px;background:#375534;color:#F5F9EF;font-size:11px;font-weight:700;">AFTER · ${esc(afterPhoto.captured_date)}</div>
+              <img src="${afterPhoto.image_data}" alt="After" style="width:100%;height:220px;object-fit:cover;display:block;" />
+            </div>
+          </div>
+        </div>`
+      : '';
 
   const macros = wellness?.metrics.macros;
   const wellnessHtml = wellness
     ? `<div style="background:#FFFFFF;border:1px solid #C9D8C7;border-radius:12px;padding:14px 16px;margin-top:16px;">
-        <div style="font-size:13px;font-weight:700;color:#0F2A1D;margin-bottom:8px;">Wellness & Macro Estimates (Calculated)</div>
+        <div style="font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:0.6px;color:#375534;margin-bottom:8px;">Daily Energy &amp; Macro Targets</div>
         <div style="display:flex;flex-wrap:wrap;gap:14px;font-size:12px;color:#0F2A1D;margin-bottom:8px;">
-          ${wellness.metrics.bmr_kcal ? `<span><strong>BMR:</strong> ${wellness.metrics.bmr_kcal} kcal</span>` : ''}
           ${wellness.metrics.estimated_daily_energy_kcal ? `<span><strong>TDEE:</strong> ${wellness.metrics.estimated_daily_energy_kcal} kcal</span>` : ''}
           ${wellness.metrics.target_calories_kcal ? `<span><strong>Target:</strong> ${wellness.metrics.target_calories_kcal} kcal/day</span>` : ''}
           ${wellness.metrics.reference_weight_kg ? `<span><strong>Height Ref:</strong> ${wellness.metrics.reference_weight_kg} kg</span>` : ''}
@@ -178,29 +276,27 @@ export function buildReportHtml(params: {
       </div>`
     : '';
 
-  const keyCount = latest
-    ? KEY_METRIC_SPECS.filter((s) => latest[s.field] != null && latest[s.field] !== '').length
-    : 0;
-
   return `
     <div style="font-family:'DM Sans',system-ui,sans-serif;color:#0F2A1D;max-width:780px;margin:0 auto;background:#FFFFFF;border:1px solid #C9D8C7;border-radius:16px;overflow:hidden;">
-      <div style="background:linear-gradient(90deg,#0F2A1D 0%,#375534 55%,#6B9071 100%);color:#F5F9EF;padding:20px 24px;">
+      <div style="background:linear-gradient(90deg,#0F2A1D 0%,#375534 55%,#6B9071 100%);color:#F5F9EF;padding:18px 24px;">
         <div style="font-size:11px;letter-spacing:1.2px;text-transform:uppercase;color:#AEC3B0;font-weight:700;">${esc(coach.businessName || 'HerbaRAJ Wellness Coaching')}</div>
-        <div style="font-size:22px;font-weight:800;margin-top:4px;">Body Composition & Wellness Summary</div>
-        <div style="font-size:12px;color:#E3EED4;margin-top:6px;">
-          Customer: <strong>${esc(customer.name)}</strong> &nbsp;·&nbsp;
-          Coach: ${esc(coach.name)} &nbsp;·&nbsp;
-          Date: ${esc(dateStr)} &nbsp;·&nbsp;
-          ${keyCount} of ${KEY_METRIC_SPECS.length} key metrics recorded
+        <div style="font-size:21px;font-weight:800;margin-top:4px;">${esc(customer.name)} — Wellness Report</div>
+        <div style="font-size:12px;color:#E3EED4;margin-top:5px;">
+          Coach: <strong>${esc(coach.name)}</strong> &nbsp;·&nbsp;
+          Goal: ${esc(customer.goal || 'General Wellness')} &nbsp;·&nbsp;
+          Updated: <strong>${esc(dateStr)}</strong>
         </div>
       </div>
       <div style="padding:20px 24px;">
-        <div style="background:#F2F6EE;border:1px solid #C9D8C7;border-radius:10px;padding:12px 14px;font-size:12.5px;color:#0F2A1D;margin-bottom:16px;">
-          <strong>Progress Comparison:</strong> ${summaryLines.map(esc).join(' ')}
+        ${primaryHtml}
+        <div style="background:#F2F6EE;border-left:4px solid #375534;border-radius:8px;padding:10px 14px;font-size:12.5px;color:#0F2A1D;margin-bottom:18px;">
+          <strong>Progress Summary:</strong> ${summaryLines.map(esc).join(' ')}
         </div>
-        <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px;">
-          ${recordedCards}
+        <div style="font-size:11px;font-weight:800;letter-spacing:0.8px;text-transform:uppercase;color:#375534;margin-bottom:8px;">Other Body Parameters</div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(155px,1fr));gap:10px;">
+          ${secondaryCards}
         </div>
+        ${photosHtml}
         ${chartsHtml}
         ${wellnessHtml}
         ${
@@ -256,53 +352,52 @@ function renderReportCanvas(params: {
   customer: Customer;
   latest: BodyCompositionReading | null;
   previous: BodyCompositionReading | null;
+  wellness?: WellnessCalculationResult | null;
   coachNote?: string;
   reportType: 'summary' | 'certificate';
 }): { canvas: HTMLCanvasElement; filename: string } | null {
-  const { coach, customer, latest, previous, coachNote, reportType } = params;
-  const { summaryLines } = compareReadings(latest, previous);
+  const { coach, customer, latest, previous, wellness, coachNote, reportType } = params;
+  const { deltas, summaryLines } = compareReadings(latest, previous);
+  const primary = getPrimaryParameters(customer, latest, deltas, wellness);
 
   const canvas = document.createElement('canvas');
   canvas.width = 1080;
-  canvas.height = reportType === 'certificate' ? 760 : 940;
+  canvas.height = reportType === 'certificate' ? 760 : 1000;
   const ctx = canvas.getContext('2d');
   if (!ctx) return null;
 
-  // Light botanical paper background
   ctx.fillStyle = '#F2F6EE';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-  // Header band
   const grad = ctx.createLinearGradient(0, 0, canvas.width, 0);
   grad.addColorStop(0, '#0F2A1D');
   grad.addColorStop(0.55, '#375534');
   grad.addColorStop(1, '#6B9071');
   ctx.fillStyle = grad;
-  ctx.fillRect(40, 40, canvas.width - 80, 150);
+  ctx.fillRect(40, 40, canvas.width - 80, 145);
 
   ctx.fillStyle = '#AEC3B0';
-  ctx.font = '700 18px "Plus Jakarta Sans", sans-serif';
-  ctx.fillText((coach.businessName || 'HerbaRAJ Wellness Coaching').toUpperCase(), 76, 86);
+  ctx.font = '700 17px "Plus Jakarta Sans", sans-serif';
+  ctx.fillText((coach.businessName || 'HerbaRAJ Wellness Coaching').toUpperCase(), 76, 84);
 
   ctx.fillStyle = '#F5F9EF';
-  ctx.font = '800 36px "Plus Jakarta Sans", sans-serif';
+  ctx.font = '800 34px "Plus Jakarta Sans", sans-serif';
   ctx.fillText(
-    reportType === 'certificate' ? 'Best Progress Recognition' : 'Body Composition Wellness Summary',
+    reportType === 'certificate' ? 'Best Progress Recognition' : `${customer.name} — Wellness Report`,
     76,
-    134
+    130
   );
 
   ctx.fillStyle = '#E3EED4';
-  ctx.font = '500 20px "DM Sans", sans-serif';
-  const dateStr = latest?.measured_at?.slice(0, 10) || new Date().toISOString().slice(0, 10);
-  ctx.fillText(`Customer: ${customer.name}   ·   Coach: ${coach.name}   ·   Date: ${dateStr}`, 76, 170);
+  ctx.font = '500 18px "DM Sans", sans-serif';
+  const dateStr = primary.updatedDate;
+  ctx.fillText(`Coach: ${coach.name}   ·   Updated: ${dateStr}`, 76, 165);
 
-  // White body sheet
   ctx.fillStyle = '#FFFFFF';
   ctx.strokeStyle = '#C9D8C7';
   ctx.lineWidth = 2;
-  ctx.fillRect(40, 210, canvas.width - 80, canvas.height - 250);
-  ctx.strokeRect(40, 210, canvas.width - 80, canvas.height - 250);
+  ctx.fillRect(40, 205, canvas.width - 80, canvas.height - 245);
+  ctx.strokeRect(40, 205, canvas.width - 80, canvas.height - 245);
 
   if (reportType === 'certificate') {
     ctx.fillStyle = '#4A6650';
@@ -331,45 +426,82 @@ function renderReportCanvas(params: {
     }
     ctx.textAlign = 'left';
   } else {
-    // Summary banner
-    ctx.fillStyle = '#0F2A1D';
-    ctx.font = '700 20px "DM Sans", sans-serif';
-    ctx.fillText(`Progress Summary: ${summaryLines[0] || ''}`.slice(0, 88), 76, 260);
+    // Section 1: Primary Parameters Strip
+    ctx.fillStyle = '#375534';
+    ctx.font = '800 15px "Plus Jakarta Sans", sans-serif';
+    ctx.fillText('PRIMARY PARAMETERS', 76, 242);
 
-    // 4x2 grid of key metrics
-    const specs = KEY_METRIC_SPECS.slice(0, 8);
-    specs.forEach((spec, idx) => {
+    const primaryBoxes: Array<{ label: string; value: string; highlight?: boolean }> = [
+      { label: 'AGE', value: primary.ageText },
+      ...(primary.dobText ? [{ label: 'DOB', value: primary.dobText }] : []),
+      { label: 'WEIGHT', value: primary.weightText, highlight: true },
+      { label: 'BMR', value: primary.bmrText, highlight: true },
+      { label: 'UPDATED DATE', value: primary.updatedDate },
+    ];
+    const gap = 14;
+    const totalW = canvas.width - 152;
+    const boxW = Math.floor((totalW - gap * (primaryBoxes.length - 1)) / primaryBoxes.length);
+    primaryBoxes.forEach((box, idx) => {
+      const bx = 76 + idx * (boxW + gap);
+      const by = 256;
+      ctx.fillStyle = box.highlight ? '#E3EED4' : '#F2F6EE';
+      ctx.strokeStyle = box.highlight ? '#375534' : '#C9D8C7';
+      ctx.lineWidth = 2;
+      ctx.fillRect(bx, by, boxW, 88);
+      ctx.strokeRect(bx, by, boxW, 88);
+
+      ctx.fillStyle = '#4A6650';
+      ctx.font = '700 13px "DM Sans", sans-serif';
+      ctx.fillText(box.label, bx + 14, by + 28);
+
+      ctx.fillStyle = '#0F2A1D';
+      ctx.font = '800 22px "Plus Jakarta Sans", sans-serif';
+      ctx.fillText(box.value, bx + 14, by + 64);
+    });
+
+    // Progress summary strip
+    ctx.fillStyle = '#0F2A1D';
+    ctx.font = '700 17px "DM Sans", sans-serif';
+    ctx.fillText(`Progress: ${summaryLines[0] || ''}`.slice(0, 92), 76, 382);
+
+    // Section 2: Other Body Parameters
+    ctx.fillStyle = '#375534';
+    ctx.font = '800 15px "Plus Jakarta Sans", sans-serif';
+    ctx.fillText('OTHER BODY PARAMETERS', 76, 422);
+
+    const secondarySpecs = getSecondaryMetricSpecs(latest).slice(0, 8);
+    secondarySpecs.forEach((spec, idx) => {
       const col = idx % 2;
       const row = Math.floor(idx / 2);
       const x = 76 + col * 474;
-      const y = 295 + row * 112;
+      const y = 438 + row * 102;
       const val = latest ? latest[spec.field] : null;
       const hasVal = val !== null && val !== undefined && val !== '';
 
       ctx.fillStyle = hasVal ? '#F2F6EE' : '#FAFAFA';
       ctx.strokeStyle = hasVal ? '#6B9071' : '#DCE5DC';
       ctx.lineWidth = 2;
-      ctx.fillRect(x, y, 450, 92);
-      ctx.strokeRect(x, y, 450, 92);
+      ctx.fillRect(x, y, 450, 84);
+      ctx.strokeRect(x, y, 450, 84);
 
       ctx.fillStyle = '#4A6650';
-      ctx.font = '600 17px "DM Sans", sans-serif';
-      ctx.fillText(spec.label, x + 20, y + 32);
+      ctx.font = '600 16px "DM Sans", sans-serif';
+      ctx.fillText(spec.label, x + 18, y + 30);
 
       ctx.fillStyle = hasVal ? '#0F2A1D' : '#8A9E8E';
-      ctx.font = '800 28px "Plus Jakarta Sans", sans-serif';
-      ctx.fillText(hasVal ? `${val} ${spec.unit}`.trim() : 'Not recorded', x + 20, y + 70);
+      ctx.font = '800 26px "Plus Jakarta Sans", sans-serif';
+      ctx.fillText(hasVal ? `${val} ${spec.unit}`.trim() : 'Not recorded', x + 18, y + 64);
     });
 
     if (coachNote) {
       ctx.fillStyle = '#375534';
-      ctx.font = '600 18px "DM Sans", sans-serif';
-      ctx.fillText(`Coach Note: ${coachNote.slice(0, 82)}`, 76, 795);
+      ctx.font = '600 17px "DM Sans", sans-serif';
+      ctx.fillText(`Coach Note: ${coachNote.slice(0, 84)}`, 76, 875);
     }
 
     ctx.fillStyle = '#4A6650';
-    ctx.font = '400 14px "DM Sans", sans-serif';
-    ctx.fillText(DISCLAIMER.slice(0, 108), 76, 855);
+    ctx.font = '400 13.5px "DM Sans", sans-serif';
+    ctx.fillText(DISCLAIMER.slice(0, 110), 76, 922);
   }
 
   const slug = customer.name.replace(/[^a-zA-Z0-9]+/g, '_') || 'Customer';
@@ -384,6 +516,7 @@ export function downloadReportAsPng(params: {
   customer: Customer;
   latest: BodyCompositionReading | null;
   previous: BodyCompositionReading | null;
+  wellness?: WellnessCalculationResult | null;
   coachNote?: string;
   reportType: 'summary' | 'certificate';
 }): string | null {
@@ -401,6 +534,7 @@ export async function copyReportPngToClipboard(params: {
   customer: Customer;
   latest: BodyCompositionReading | null;
   previous: BodyCompositionReading | null;
+  wellness?: WellnessCalculationResult | null;
   coachNote?: string;
   reportType: 'summary' | 'certificate';
 }): Promise<boolean> {
@@ -572,10 +706,31 @@ export function buildGraphicalEmailHtml(params: {
       </table>`.trim();
   }
 
-  // Pair recorded metrics into 2-column email-safe table rows
-  const recordedSpecs = ALL_METRIC_SPECS.filter(
-    (s) => s.isKey || (latest && latest[s.field] != null && latest[s.field] !== '')
-  );
+  const primary = getPrimaryParameters(customer, latest, deltas, wellness);
+  const primaryItems: Array<{ label: string; value: string; highlight?: boolean }> = [
+    { label: 'Age', value: primary.ageText },
+    ...(primary.dobText ? [{ label: 'DOB', value: primary.dobText }] : []),
+    { label: 'Weight', value: primary.weightText, highlight: true },
+    { label: 'BMR', value: primary.bmrText, highlight: true },
+    { label: 'Updated', value: primary.updatedDate },
+  ];
+  const primaryCells = primaryItems
+    .map(
+      (item) => `<td valign="top" style="padding:4px;">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:${item.highlight ? '#E3EED4' : '#F2F6EE'};border:1px solid ${item.highlight ? '#375534' : '#C9D8C7'};border-radius:8px;">
+          <tr>
+            <td style="padding:8px 10px;">
+              <div style="font-size:10px;font-weight:bold;text-transform:uppercase;color:#4A6650;">${esc(item.label)}</div>
+              <div style="font-size:15px;font-weight:800;color:#0F2A1D;margin-top:2px;">${esc(item.value)}</div>
+            </td>
+          </tr>
+        </table>
+      </td>`
+    )
+    .join('');
+
+  // Pair remaining parameters into 2-column email-safe table rows
+  const recordedSpecs = getSecondaryMetricSpecs(latest);
 
   const metricRows: string[] = [];
   for (let i = 0; i < recordedSpecs.length; i += 2) {
@@ -597,7 +752,7 @@ export function buildGraphicalEmailHtml(params: {
             <tr>
               <td style="padding:10px 12px;">
                 <div style="font-size:11px;font-weight:bold;color:#4A6650;">${esc(spec.label)}</div>
-                <div style="font-size:18px;font-weight:800;color:${isRec ? '#0F2A1D' : '#8A9E8E'};margin-top:3px;">${esc(valStr)}</div>
+                <div style="font-size:17px;font-weight:800;color:${isRec ? '#0F2A1D' : '#8A9E8E'};margin-top:3px;">${esc(valStr)}</div>
                 ${deltaBadge}
               </td>
             </tr>
@@ -707,16 +862,21 @@ export function buildGraphicalEmailHtml(params: {
       </tr>
       <tr>
         <td style="padding:20px 22px;">
-          <div style="font-size:14px;color:#0F2A1D;margin-bottom:14px;">
-            Hi <strong>${esc(customer.name)}</strong>, here is your latest wellness progress summary:
+          <div style="font-size:14px;color:#0F2A1D;margin-bottom:12px;">
+            Hi <strong>${esc(customer.name)}</strong>, here is your latest wellness report:
           </div>
+          <div style="font-size:11px;font-weight:bold;text-transform:uppercase;color:#375534;margin-bottom:6px;">Primary Parameters</div>
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 -4px 14px -4px;">
+            <tr>${primaryCells}</tr>
+          </table>
           <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#E3EED4;border-left:4px solid #375534;border-radius:8px;margin-bottom:14px;">
             <tr>
-              <td style="padding:12px 14px;font-size:12.5px;color:#0F2A1D;line-height:1.5;">
-                <strong>Progress Highlights:</strong> ${summaryLines.map(esc).join(' ')}
+              <td style="padding:10px 14px;font-size:12.5px;color:#0F2A1D;line-height:1.5;">
+                <strong>Progress Summary:</strong> ${summaryLines.map(esc).join(' ')}
               </td>
             </tr>
           </table>
+          <div style="font-size:11px;font-weight:bold;text-transform:uppercase;color:#375534;margin-bottom:6px;">Other Body Parameters</div>
           <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 -5px;">
             ${metricRows.join('')}
           </table>
@@ -784,28 +944,37 @@ export function buildReportEmailDraft(params: {
     lines.push('Progress Highlights:');
     summaryLines.forEach((l) => lines.push(`- ${l}`));
   } else {
-    lines.push(`Here is your latest Body Composition & Wellness Summary (${dateStr}):`);
+    const primary = getPrimaryParameters(customer, latest, deltas, wellness);
+    lines.push(`Here is your latest Wellness & Body Composition Report:`);
     lines.push('');
+    lines.push('PRIMARY PARAMETERS:');
+    lines.push(`- Age: ${primary.ageText}`);
+    if (primary.dobText) lines.push(`- DOB: ${primary.dobText}`);
+    lines.push(`- Weight: ${primary.weightText}${primary.weightDeltaText ? ` (${primary.weightDeltaText})` : ''}`);
+    lines.push(`- BMR: ${primary.bmrText}`);
+    lines.push(`- Updated Date: ${primary.updatedDate}`);
+    lines.push('');
+
     if (summaryLines.length > 0) {
-      lines.push('Progress Comparison:');
+      lines.push('PROGRESS SUMMARY:');
       summaryLines.forEach((l) => lines.push(`- ${l}`));
       lines.push('');
     }
 
-    const metricLines = ALL_METRIC_SPECS.filter(
-      (spec) => latest && latest[spec.field] != null && latest[spec.field] !== ''
-    ).map((spec) => {
-      const val = latest![spec.field];
-      const delta = deltas[spec.field];
-      const deltaText =
-        typeof delta === 'number' && delta !== 0
-          ? ` (${delta > 0 ? '+' : ''}${delta} ${spec.unit} vs previous)`.replace(/\s+\)/g, ')')
-          : '';
-      return `- ${spec.label}: ${val} ${spec.unit}`.trim() + deltaText;
-    });
+    const metricLines = getSecondaryMetricSpecs(latest)
+      .filter((spec) => latest && latest[spec.field] != null && latest[spec.field] !== '')
+      .map((spec) => {
+        const val = latest![spec.field];
+        const delta = deltas[spec.field];
+        const deltaText =
+          typeof delta === 'number' && delta !== 0
+            ? ` (${delta > 0 ? '+' : ''}${delta} ${spec.unit} vs prev)`.replace(/\s+\)/g, ')')
+            : '';
+        return `- ${spec.label}: ${val} ${spec.unit}`.trim() + deltaText;
+      });
 
     if (metricLines.length > 0) {
-      lines.push('Recorded Metrics:');
+      lines.push('OTHER PARAMETERS:');
       lines.push(...metricLines);
       lines.push('');
     }

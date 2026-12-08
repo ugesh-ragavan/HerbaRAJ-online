@@ -216,6 +216,7 @@ export function createSeedDatabase(): HerbaDatabase {
     ],
     customProducts: [],
     savedReports: [],
+    customerPhotos: [],
     settings: {
       engineMode: 'gemini_live',
       voiceName: 'Zephyr',
@@ -262,6 +263,7 @@ export async function loadDatabase(): Promise<HerbaDatabase> {
     if (record && record.coach && Array.isArray(record.customers)) {
       return {
         ...record,
+        customerPhotos: Array.isArray(record.customerPhotos) ? record.customerPhotos : [],
         settings: {
           engineMode: 'gemini_live',
           voiceName: record.settings?.voiceName || 'Zephyr',
@@ -282,6 +284,7 @@ export async function loadDatabase(): Promise<HerbaDatabase> {
       if (parsed && parsed.coach && Array.isArray(parsed.customers)) {
         return {
           ...parsed,
+          customerPhotos: Array.isArray(parsed.customerPhotos) ? parsed.customerPhotos : [],
           settings: {
             engineMode: 'gemini_live',
             voiceName: parsed.settings?.voiceName || 'Zephyr',

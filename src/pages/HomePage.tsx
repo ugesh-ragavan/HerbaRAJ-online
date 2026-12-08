@@ -17,6 +17,7 @@ import type {
   AvatarEmotion,
   AvatarStyle,
   Customer,
+  CustomerSubTab,
   HandoffDraft,
   HerbaState,
   NavPage,
@@ -54,7 +55,7 @@ interface HomePageProps {
   onOpenHandoffReview: () => void;
   onCancelIntroMode: () => void;
   onOpenAddCustomer: () => void;
-  onNavigate: (page: NavPage) => void;
+  onNavigate: (page: NavPage, subTab?: CustomerSubTab) => void;
 }
 
 const QUICK_CHIPS = [
@@ -227,7 +228,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                   type="button"
                   onClick={() => {
                     closeIfMobile();
-                    onNavigate('body-comp');
+                    onNavigate('customers', 'metrics');
                   }}
                   className="w-full text-left rounded-xl bg-[#0F2A1D]/85 border border-[#AEC3B0]/20 px-3.5 py-2.5 text-xs text-[#E3EED4] hover:border-[#E3EED4]/50 transition-colors cursor-pointer"
                 >
@@ -249,7 +250,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                   type="button"
                   onClick={() => {
                     closeIfMobile();
-                    onNavigate('insights');
+                    onNavigate('customers', 'insights');
                   }}
                   className="w-full text-left rounded-xl bg-[#0F2A1D]/85 border border-[#AEC3B0]/20 px-3.5 py-2.5 text-xs text-[#E3EED4] hover:border-[#E3EED4]/50 transition-colors tabular-nums cursor-pointer"
                 >

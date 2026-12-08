@@ -1,12 +1,12 @@
 export type NavPage =
   | 'home'
   | 'customers'
-  | 'body-comp'
   | 'reports'
   | 'followups'
   | 'products'
-  | 'insights'
   | 'settings';
+
+export type CustomerSubTab = 'directory' | 'metrics' | 'insights';
 
 export type HerbaState =
   | 'idle'
@@ -65,6 +65,7 @@ export interface Customer {
   email: string;
   phone: string;
   age?: number | null;
+  dob?: string;
   gender: string;
   height_cm?: number | null;
   goal: string;
@@ -83,6 +84,18 @@ export interface Customer {
   created_at: string;
   updated_at: string;
   next_follow_up_at: string;
+}
+
+export type CustomerPhotoType = 'profile' | 'before' | 'after';
+
+export interface CustomerPhoto {
+  id: string;
+  customer_id: string;
+  photo_type: CustomerPhotoType;
+  captured_date: string;
+  caption?: string;
+  image_data: string;
+  created_at: string;
 }
 
 export interface BodyCompositionReading {
@@ -235,6 +248,7 @@ export interface HerbaDatabase {
   followUps: FollowUp[];
   customProducts: CatalogProduct[];
   savedReports: SavedReport[];
+  customerPhotos: CustomerPhoto[];
   settings: EngineSettings;
   telemetry: UsageTelemetry;
 }

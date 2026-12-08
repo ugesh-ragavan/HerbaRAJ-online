@@ -1,6 +1,12 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Check, Copy, ExternalLink, FileDown, ImageDown, Mail, Save, Trash2, X } from 'lucide-react';
-import type { BodyCompositionReading, CoachProfile, Customer, SavedReport } from '../types';
+import type {
+  BodyCompositionReading,
+  CoachProfile,
+  Customer,
+  CustomerPhoto,
+  SavedReport,
+} from '../types';
 import {
   ACTIVITY_FACTORS,
   GOAL_MULTIPLIERS,
@@ -23,28 +29,37 @@ interface ReportsPageProps {
   coach: CoachProfile;
   customers: Customer[];
   readings: BodyCompositionReading[];
+  customerPhotos: CustomerPhoto[];
   savedReports: SavedReport[];
   selectedCustomerId: string;
   onSelectCustomer: (id: string) => void;
   onSaveReport: (report: Omit<SavedReport, 'id'>) => void;
   onDeleteReport: (id: string) => void;
+  voiceOverride?: {
+    reportType?: 'summary' | 'certificate';
+    coachNote?: string;
+    nonce: number;
+  } | null;
 }
 
 export const ReportsPage: React.FC<ReportsPageProps> = ({
   coach,
   customers,
   readings,
+  customerPhotos,
   savedReports,
   selectedCustomerId,
   onSelectCustomer,
   onSaveReport,
   onDeleteReport,
+  voiceOverride = null,
 }) => {
   const [reportType, setReportType] = useState<'summary' | 'certificate'>('summary');
   const [activityLevel, setActivityLevel] = useState('moderately_active');
   const [goalType, setGoalType] = useState('gentle_fat_loss');
   const [proteinFactor, setProteinFactor] = useState(1.6);
   const [coachNote, setCoachNote] = useState('');
+  const [includePhotos, setIncludePhotos] = useState(true);
   const [viewingSavedId, setViewingSavedId] = useState<string | null>(null);
   const [emailModalOpen, setEmailModalOpen] = useState(false);
   const [emailFormat, setEmailFormat] = useState<'text' | 'html'>('text');
@@ -92,6 +107,34 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
     });
   }, [customer, latest, activityLevel, goalType, proteinFactor]);
 
+  useEffect(() => {
+    if (!voiceOverride) return;
+    if (voiceOverride.reportType) setReportType(voiceOverride.reportType);
+    if (voiceOverride.coachNote !== undefined) setCoachNote(voiceOverride.coachNote);
+    setViewingSavedId(null);
+  }, [voiceOverride]);
+
+  const beforePhoto = useMemo(() => {
+    if (!customer) return null;
+    return (
+      customerPhotos.find((p) => p.customer_id === customer.id && p.photo_type === 'before') ||
+      null
+    );
+  }, [customer, customerPhotos]);
+
+  const latestAfterPhoto = useMemo(() => {
+    if (!customer) return null;
+    return (
+      customerPhotos
+        .filter((p) => p.customer_id === customer.id && p.photo_type === 'after')
+        .sort(
+          (a, b) =>
+            b.captured_date.localeCompare(a.captured_date) ||
+            b.created_at.localeCompare(a.created_at)
+        )[0] || null
+    );
+  }, [customer, customerPhotos]);
+
   const liveHtml = useMemo(() => {
     if (!customer) return '';
     return buildReportHtml({
@@ -103,8 +146,22 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
       wellness,
       coachNote,
       reportType,
+      beforePhoto: includePhotos ? beforePhoto : null,
+      afterPhoto: includePhotos ? latestAfterPhoto : null,
     });
-  }, [coach, customer, latest, previous, custReadings, wellness, coachNote, reportType]);
+  }, [
+    coach,
+    customer,
+    latest,
+    previous,
+    custReadings,
+    wellness,
+    coachNote,
+    reportType,
+    includePhotos,
+    beforePhoto,
+    latestAfterPhoto,
+  ]);
 
   const viewingSaved = savedReports.find((r) => r.id === viewingSavedId) || null;
   const displayedHtml = viewingSaved ? viewingSaved.html : liveHtml;
@@ -175,6 +232,7 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
       customer,
       latest,
       previous,
+      wellness,
       coachNote,
       reportType,
     });
@@ -187,6 +245,7 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
       customer,
       latest,
       previous,
+      wellness,
       coachNote,
       reportType,
     });
@@ -204,6 +263,7 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
       customer,
       latest,
       previous,
+      wellness,
       coachNote,
       reportType,
     });
@@ -329,6 +389,7 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
                 customer,
                 latest,
                 previous,
+                wellness,
                 coachNote,
                 reportType,
               })
@@ -421,6 +482,20 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
           placeholder="Optional coach note to include in report..."
           className="flex-1 min-w-[200px] rounded-lg border border-[#C9D8C7] bg-white px-3 py-1.5 text-xs text-[#0F2A1D] focus:outline-none focus:border-[#375534]"
         />
+        {beforePhoto && latestAfterPhoto && (
+          <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0F2A1D] cursor-pointer whitespace-nowrap">
+            <input
+              type="checkbox"
+              checked={includePhotos}
+              onChange={(e) => {
+                setIncludePhotos(e.target.checked);
+                setViewingSavedId(null);
+              }}
+              className="accent-[#375534]"
+            />
+            Include Before/After photos
+          </label>
+        )}
       </div>
 
       {/* Live Trend Charts */}

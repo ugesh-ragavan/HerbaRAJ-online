@@ -10,6 +10,7 @@ import {
   formatReadingHeadline,
 } from '../services/progressService';
 import { TrendChartSvg } from '../components/TrendChartSvg';
+import { OverallProgressChart } from '../components/OverallProgressChart';
 
 interface BodyCompPageProps {
   customers: Customer[];
@@ -22,6 +23,7 @@ interface BodyCompPageProps {
     imageBase64: string,
     mimeType: string
   ) => Promise<void>;
+  embedded?: boolean;
 }
 
 export const BodyCompPage: React.FC<BodyCompPageProps> = ({
@@ -31,6 +33,7 @@ export const BodyCompPage: React.FC<BodyCompPageProps> = ({
   onSelectCustomer,
   onOpenAddReading,
   onExtractScreenshot,
+  embedded = false,
 }) => {
   const fileRef = useRef<HTMLInputElement | null>(null);
   const [extracting, setExtracting] = useState(false);
@@ -108,10 +111,23 @@ export const BodyCompPage: React.FC<BodyCompPageProps> = ({
   };
 
   return (
-    <div className="h-full flex flex-col bg-[#F2F6EE] text-[#0F2A1D] rounded-[18px] p-5 sm:p-6 overflow-y-auto space-y-5">
-      {/* Header matching Screenshot 4 */}
+    <div
+      className={
+        embedded
+          ? 'space-y-5'
+          : 'h-full flex flex-col bg-[#F2F6EE] text-[#0F2A1D] rounded-[18px] p-5 sm:p-6 overflow-y-auto space-y-5'
+      }
+    >
+      {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-extrabold tracking-tight text-[#0F2A1D]">Body Composition</h1>
+        {embedded ? (
+          <div>
+            <h2 className="text-lg font-extrabold tracking-tight text-[#0F2A1D]">Body Composition &amp; Metrics</h2>
+            <p className="text-xs text-[#4A6650]">16-parameter scale tracking, trends, and transparent macro calculator</p>
+          </div>
+        ) : (
+          <h1 className="text-2xl font-extrabold tracking-tight text-[#0F2A1D]">Body Composition</h1>
+        )}
 
         <div className="flex flex-wrap items-center gap-2.5">
           <select
@@ -224,6 +240,9 @@ export const BodyCompPage: React.FC<BodyCompPageProps> = ({
               );
             })}
           </div>
+
+          {/* Overall Progress Graph (X-axis: % Current Weight to Ideal Weight = Height cm - 100) */}
+          <OverallProgressChart customer={customer} readings={custReadings} />
 
           {/* Trend Charts Row */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">

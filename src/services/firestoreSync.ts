@@ -18,6 +18,7 @@ import type {
   CatalogProduct,
   CoachProfile,
   Customer,
+  CustomerPhoto,
   EngineSettings,
   FollowUp,
   HerbaDatabase,
@@ -26,6 +27,10 @@ import type {
   TranscriptEntry,
 } from '../types';
 import { createSeedDatabase } from './storage';
+import { deduplicateReadingsByDate } from '../utils/readingUtils';
+
+/** Free-tier-friendly rolling cap for cloud-persisted chat messages per coach. */
+export const MAX_CLOUD_CHAT_MESSAGES = 100;
 
 const VALID_ID_RE = /[^a-zA-Z0-9_-]/g;
 
@@ -155,6 +160,7 @@ export async function loadCoachCloudWorkspace(params: {
         followUps: [],
         customProducts: [],
         savedReports: [],
+        customerPhotos: [],
         settings,
         telemetry: createSeedDatabase().telemetry,
       },
@@ -202,6 +208,7 @@ export async function loadCoachCloudWorkspace(params: {
     productsSnap,
     reportsSnap,
     messagesSnap,
+    photosSnap,
   ] = await Promise.all([
     (async () => {
       const p = `coaches/${uid}/memory/primary`;
@@ -265,7 +272,17 @@ export async function loadCoachCloudWorkspace(params: {
       const p = `coaches/${uid}/messages`;
       try {
         return await getDocs(
-          query(collection(firestoreDb, p), where('ownerId', '==', uid), limit(100))
+          query(collection(firestoreDb, p), where('ownerId', '==', uid), limit(250))
+        );
+      } catch (err) {
+        handleFirestoreError(err, OperationType.LIST, p);
+      }
+    })(),
+    (async () => {
+      const p = `coaches/${uid}/customerPhotos`;
+      try {
+        return await getDocs(
+          query(collection(firestoreDb, p), where('ownerId', '==', uid), limit(300))
         );
       } catch (err) {
         handleFirestoreError(err, OperationType.LIST, p);
@@ -310,6 +327,7 @@ export async function loadCoachCloudWorkspace(params: {
         email: clampStr(r.email || '', 200),
         phone: clampStr(r.phone || '', 40),
         age: typeof r.age === 'number' ? r.age : null,
+        dob: clampStr(r.dob || '', 20),
         gender: clampStr(r.gender || '', 30),
         height_cm: typeof r.height_cm === 'number' ? r.height_cm : null,
         goal: clampStr(r.goal || '', 400),
@@ -332,7 +350,7 @@ export async function loadCoachCloudWorkspace(params: {
     })
     .sort((a, b) => b.updated_at.localeCompare(a.updated_at));
 
-  const readings: BodyCompositionReading[] = readingsSnap.docs
+  const rawReadings: BodyCompositionReading[] = readingsSnap.docs
     .map((d) => {
       const r = d.data() as Record<string, unknown>;
       return {
@@ -364,6 +382,30 @@ export async function loadCoachCloudWorkspace(params: {
       } as BodyCompositionReading;
     })
     .sort((a, b) => b.measured_at.localeCompare(a.measured_at));
+
+  const { unique: readings, mergedReplacements } = deduplicateReadingsByDate(rawReadings);
+
+  // One-time cleanup of any legacy duplicate same-date reading docs in Firestore
+  if (mergedReplacements.length > 0) {
+    const validCustomerIds = new Set(customers.map((c) => c.id));
+    await Promise.all(
+      mergedReplacements.map(async ({ replacement, obsoleteIds }) => {
+        if (!validCustomerIds.has(replacement.customer_id)) return;
+        const previousPrimaryId = replacement.id;
+        const freshId = `read-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+        try {
+          await createReadingCloud(uid, { ...replacement, id: freshId });
+          replacement.id = freshId;
+          await Promise.all([
+            deleteReadingCloud(uid, previousPrimaryId).catch(() => undefined),
+            ...obsoleteIds.map((oldId) => deleteReadingCloud(uid, oldId).catch(() => undefined)),
+          ]);
+        } catch {
+          // Non-fatal: in-memory state is already cleanly deduplicated
+        }
+      })
+    );
+  }
 
   const followUps: FollowUp[] = followUpsSnap.docs
     .map((d) => {
@@ -420,7 +462,7 @@ export async function loadCoachCloudWorkspace(params: {
     })
     .sort((a, b) => b.created_at.localeCompare(a.created_at));
 
-  const messages: TranscriptEntry[] = messagesSnap.docs
+  const allMessages: TranscriptEntry[] = messagesSnap.docs
     .map((d) => {
       const r = d.data() as Record<string, unknown>;
       return {
@@ -433,8 +475,41 @@ export async function loadCoachCloudWorkspace(params: {
         timestamp: tsToIso(r.createdAt),
       } as TranscriptEntry;
     })
-    .sort((a, b) => a.timestamp.localeCompare(b.timestamp))
-    .slice(-60);
+    .sort((a, b) => a.timestamp.localeCompare(b.timestamp));
+
+  // Automatically prune older messages beyond the latest MAX_CLOUD_CHAT_MESSAGES
+  const excessMessages =
+    allMessages.length > MAX_CLOUD_CHAT_MESSAGES
+      ? allMessages.slice(0, allMessages.length - MAX_CLOUD_CHAT_MESSAGES)
+      : [];
+  if (excessMessages.length > 0) {
+    void clearChatMessagesCloud(
+      uid,
+      excessMessages.map((m) => m.id)
+    ).catch(() => undefined);
+  }
+  const messages: TranscriptEntry[] = allMessages.slice(-MAX_CLOUD_CHAT_MESSAGES);
+
+  const customerPhotos: CustomerPhoto[] = photosSnap.docs
+    .map((d) => {
+      const r = d.data() as Record<string, unknown>;
+      const rawType = String(r.photo_type || 'after');
+      const photoType: CustomerPhoto['photo_type'] =
+        rawType === 'profile' || rawType === 'before' ? rawType : 'after';
+      return {
+        id: d.id,
+        customer_id: String(r.customer_id || ''),
+        photo_type: photoType,
+        captured_date: clampStr(r.captured_date || '', 40),
+        caption: typeof r.caption === 'string' ? clampStr(r.caption, 240) : '',
+        image_data: String(r.image_data || ''),
+        created_at: tsToIso(r.createdAt),
+      } as CustomerPhoto;
+    })
+    .filter((p) => Boolean(p.image_data && p.customer_id))
+    .sort((a, b) =>
+      b.captured_date.localeCompare(a.captured_date) || b.created_at.localeCompare(a.created_at)
+    );
 
   return {
     db: {
@@ -444,6 +519,7 @@ export async function loadCoachCloudWorkspace(params: {
       followUps,
       customProducts,
       savedReports,
+      customerPhotos,
       settings,
       telemetry: createSeedDatabase().telemetry,
     },
@@ -578,6 +654,7 @@ function buildCustomerFields(c: Partial<Customer>) {
     email: clampStr(c.email || '', 200),
     phone: clampStr(c.phone || '', 40),
     age: clampNumOrNull(c.age, 0, 140),
+    dob: clampStr(c.dob || '', 20),
     gender: clampStr(c.gender || '', 30),
     height_cm: clampNumOrNull(c.height_cm, 40, 260),
     goal: clampStr(c.goal || '', 400),
@@ -633,19 +710,63 @@ export async function deleteCustomerCascadeCloud(
   customerId: string,
   readingIds: string[],
   followUpIds: string[],
-  reportIds: string[]
+  reportIds: string[],
+  photoIds: string[] = []
 ): Promise<void> {
   const safeCustId = safeDocId(customerId, 'cust');
   await Promise.all([
     ...readingIds.map((rid) => deleteReadingCloud(uid, rid)),
     ...followUpIds.map((fid) => deleteFollowUpCloud(uid, fid)),
     ...reportIds.map((repId) => deleteSavedReportCloud(uid, repId)),
+    ...photoIds.map((pid) => deleteCustomerPhotoCloud(uid, pid)),
   ]);
   const path = `coaches/${uid}/customers/${safeCustId}`;
   try {
     await deleteDoc(doc(firestoreDb, 'coaches', uid, 'customers', safeCustId));
   } catch (err) {
     handleFirestoreError(err, OperationType.DELETE, path);
+  }
+}
+
+export async function createCustomerPhotoCloud(
+  uid: string,
+  photo: CustomerPhoto
+): Promise<void> {
+  const docId = safeDocId(photo.id, 'photo');
+  const path = `coaches/${uid}/customerPhotos/${docId}`;
+  try {
+    await setDoc(doc(firestoreDb, 'coaches', uid, 'customerPhotos', docId), {
+      ownerId: uid,
+      customer_id: safeDocId(photo.customer_id, 'cust'),
+      photo_type: photo.photo_type,
+      captured_date: clampStr(photo.captured_date || new Date().toISOString().slice(0, 10), 40),
+      caption: clampStr(photo.caption || '', 240),
+      image_data: String(photo.image_data || '').slice(0, 240000),
+      createdAt: serverTimestamp(),
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, path);
+  }
+}
+
+export async function deleteCustomerPhotoCloud(uid: string, photoId: string): Promise<void> {
+  const docId = safeDocId(photoId, 'photo');
+  const path = `coaches/${uid}/customerPhotos/${docId}`;
+  try {
+    await deleteDoc(doc(firestoreDb, 'coaches', uid, 'customerPhotos', docId));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, path);
+  }
+}
+
+export async function createCustomerPhotoIfMissingCloud(
+  uid: string,
+  photo: CustomerPhoto
+): Promise<void> {
+  const docId = safeDocId(photo.id, 'photo');
+  const existing = await getDoc(doc(firestoreDb, 'coaches', uid, 'customerPhotos', docId));
+  if (!existing.exists()) {
+    await createCustomerPhotoCloud(uid, photo);
   }
 }
 

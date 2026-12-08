@@ -2,11 +2,9 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Home,
   Users,
-  Activity,
   FileText,
   Clock,
   Sparkles,
-  BarChart3,
   Settings,
   Lock,
   LogOut,
@@ -29,11 +27,12 @@ import {
 } from './firebase';
 import type {
   AvatarEmotion,
-  AvatarStyle,
   BodyCompositionReading,
   CatalogProduct,
   CoachProfile,
   Customer,
+  CustomerPhoto,
+  CustomerSubTab,
   EngineSettings,
   FollowUp,
   HandoffDraft,
@@ -46,11 +45,14 @@ import type {
   TranscriptEntry,
 } from './types';
 import { createSeedDatabase, saveDatabase } from './services/storage';
+import { mergeReadingsForDate, normalizeReadingDate } from './utils/readingUtils';
 import {
   appendChatMessageCloud,
   clearChatMessagesCloud,
   completeFollowUpCloud,
   createCustomerCloud,
+  createCustomerPhotoCloud,
+  createCustomerPhotoIfMissingCloud,
   createFollowUpCloud,
   createFollowUpIfMissingCloud,
   createReadingCloud,
@@ -58,9 +60,12 @@ import {
   createSavedReportCloud,
   createSavedReportIfMissingCloud,
   deleteCustomerCascadeCloud,
+  deleteCustomerPhotoCloud,
   deleteFollowUpCloud,
+  deleteReadingCloud,
   deleteSavedReportCloud,
   loadCoachCloudWorkspace,
+  MAX_CLOUD_CHAT_MESSAGES,
   saveHerbaMemoryCloud,
   seedStarterCustomersCloud,
   updateCoachProfileCloud,
@@ -92,23 +97,24 @@ import {
   ProductModal,
   ReadingModal,
 } from './components/Modals';
+import { CustomerPhotoStudioModal } from './components/CustomerPhotoStudioModal';
+import {
+  VoiceEmailDispatchModal,
+  type VoiceEmailDraftPayload,
+} from './components/VoiceEmailDispatchModal';
 import { HomePage } from './pages/HomePage';
 import { CustomersPage } from './pages/CustomersPage';
-import { BodyCompPage } from './pages/BodyCompPage';
 import { ReportsPage } from './pages/ReportsPage';
 import { FollowUpsPage } from './pages/FollowUpsPage';
 import { ProductsPage } from './pages/ProductsPage';
-import { InsightsPage } from './pages/InsightsPage';
 import { SettingsPage } from './pages/SettingsPage';
 
 const NAV_ITEMS: Array<{ id: NavPage; label: string; shortLabel: string; icon: React.FC<{ className?: string }> }> = [
   { id: 'home', label: 'Home', shortLabel: 'Home', icon: Home },
   { id: 'customers', label: 'Customers', shortLabel: 'Clients', icon: Users },
-  { id: 'body-comp', label: 'Body Composition', shortLabel: 'Metrics', icon: Activity },
   { id: 'reports', label: 'Reports', shortLabel: 'Reports', icon: FileText },
   { id: 'followups', label: 'Follow-ups', shortLabel: 'Follow', icon: Clock },
   { id: 'products', label: 'Products', shortLabel: 'Catalog', icon: Sparkles },
-  { id: 'insights', label: 'Coach Insights', shortLabel: 'Insights', icon: BarChart3 },
   { id: 'settings', label: 'Settings', shortLabel: 'Settings', icon: Settings },
 ];
 
@@ -136,10 +142,18 @@ export default function App() {
   const dbRef = useRef<HerbaDatabase | null>(null);
 
   const [activePage, setActivePage] = useState<NavPage>('home');
+  const [customerSubTab, setCustomerSubTab] = useState<CustomerSubTab>('directory');
   const [workspaceMode, setWorkspaceMode] = useState<'Assistant Mode' | 'Coach Mode'>('Assistant Mode');
   const [activeCustomerId, setActiveCustomerId] = useState<string>('');
   const activeCustomerIdRef = useRef<string>('');
   activeCustomerIdRef.current = activeCustomerId;
+
+  const navigateTo = useCallback((page: NavPage, subTab?: CustomerSubTab) => {
+    setActivePage(page);
+    if (page === 'customers' && subTab) {
+      setCustomerSubTab(subTab);
+    }
+  }, []);
 
   // Assistant state
   const [herbaState, setHerbaState] = useState<HerbaState>('idle');
@@ -148,6 +162,23 @@ export default function App() {
   const [transcript, setTranscript] = useState<TranscriptEntry[]>([]);
   const transcriptRef = useRef<TranscriptEntry[]>([]);
   transcriptRef.current = transcript;
+  const cloudMessageIdsRef = useRef<string[]>([]);
+
+  const persistChatMessageWithPrune = useCallback((uid: string, entry: TranscriptEntry) => {
+    void appendChatMessageCloud(uid, entry).catch((err) =>
+      console.error('[HerbaRAJ appendChatMessageCloud]', err)
+    );
+    const nextIds = [...cloudMessageIdsRef.current, entry.id];
+    if (nextIds.length > MAX_CLOUD_CHAT_MESSAGES) {
+      const excessIds = nextIds.slice(0, nextIds.length - MAX_CLOUD_CHAT_MESSAGES);
+      cloudMessageIdsRef.current = nextIds.slice(-MAX_CLOUD_CHAT_MESSAGES);
+      void clearChatMessagesCloud(uid, excessIds).catch((err) =>
+        console.error('[HerbaRAJ auto-prune chat messages]', err)
+      );
+    } else {
+      cloudMessageIdsRef.current = nextIds;
+    }
+  }, []);
   const [pendingConfirmation, setPendingConfirmation] = useState<PendingConfirmation | null>(null);
   const [isVoiceActive, setIsVoiceActive] = useState(false);
   const [isMuted, setIsMuted] = useState(false);
@@ -175,6 +206,13 @@ export default function App() {
   const [followUpModal, setFollowUpModal] = useState<{ open: boolean; customerId?: string }>({
     open: false,
   });
+  const [photoStudioCustomer, setPhotoStudioCustomer] = useState<Customer | null>(null);
+  const [voiceEmailDraft, setVoiceEmailDraft] = useState<VoiceEmailDraftPayload | null>(null);
+  const [reportVoiceOverride, setReportVoiceOverride] = useState<{
+    reportType?: 'summary' | 'certificate';
+    coachNote?: string;
+    nonce: number;
+  } | null>(null);
 
   // Conversation history & abort controller
   const chatHistoryRef = useRef<Array<{ role: 'user' | 'model'; parts: Array<{ text: string }> }>>([]);
@@ -261,7 +299,8 @@ export default function App() {
     activeCustomerIdRef.current = preferredCustId;
 
     if (loaded.messages.length > 0) {
-      setTranscript(loaded.messages);
+      cloudMessageIdsRef.current = loaded.messages.map((m) => m.id);
+      setTranscript(loaded.messages.slice(-MAX_CLOUD_CHAT_MESSAGES));
       chatHistoryRef.current = loaded.messages
         .filter((m) => m.role === 'user' || m.role === 'herba')
         .slice(-12)
@@ -270,6 +309,7 @@ export default function App() {
           parts: [{ text: m.text }],
         }));
     } else {
+      cloudMessageIdsRef.current = [];
       const greeting = buildProactiveBriefing(loaded.db);
       setTranscript([
         {
@@ -307,6 +347,7 @@ export default function App() {
           setMemory(EMPTY_MEMORY);
           setNeedsOnboarding(false);
           setTranscript([]);
+          cloudMessageIdsRef.current = [];
           chatHistoryRef.current = [];
           setAuthReady(true);
           return;
@@ -541,6 +582,7 @@ export default function App() {
       const readingIds = snap ? snap.readings.filter((r) => r.customer_id === id).map((r) => r.id) : [];
       const followUpIds = snap ? snap.followUps.filter((f) => f.customer_id === id).map((f) => f.id) : [];
       const reportIds = snap ? snap.savedReports.filter((r) => r.customer_id === id).map((r) => r.id) : [];
+      const photoIds = snap ? (snap.customerPhotos || []).filter((p) => p.customer_id === id).map((p) => p.id) : [];
 
       updateDb((prev) => {
         const remaining = prev.customers.filter((c) => c.id !== id);
@@ -553,13 +595,103 @@ export default function App() {
           readings: prev.readings.filter((r) => r.customer_id !== id),
           followUps: prev.followUps.filter((f) => f.customer_id !== id),
           savedReports: prev.savedReports.filter((r) => r.customer_id !== id),
+          customerPhotos: (prev.customerPhotos || []).filter((p) => p.customer_id !== id),
         };
       });
 
       const uid = authUserRef.current?.uid;
       if (uid) {
-        void deleteCustomerCascadeCloud(uid, id, readingIds, followUpIds, reportIds).catch((err) =>
+        void deleteCustomerCascadeCloud(uid, id, readingIds, followUpIds, reportIds, photoIds).catch((err) =>
           console.error('[HerbaRAJ deleteCustomerCascadeCloud]', err)
+        );
+      }
+    },
+    [updateDb]
+  );
+
+  const addCustomerPhoto = useCallback(
+    (data: Omit<CustomerPhoto, 'id' | 'created_at'>, replaceExistingType = false) => {
+      const now = new Date().toISOString();
+      const created: CustomerPhoto = {
+        ...data,
+        id: `photo-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        created_at: now,
+      };
+      const existingToDelete = replaceExistingType
+        ? (dbRef.current?.customerPhotos || [])
+            .filter((p) => p.customer_id === data.customer_id && p.photo_type === data.photo_type)
+            .map((p) => p.id)
+        : [];
+
+      updateDb((prev) => ({
+        ...prev,
+        customerPhotos: [
+          created,
+          ...(prev.customerPhotos || []).filter((p) => !existingToDelete.includes(p.id)),
+        ],
+      }));
+
+      const uid = authUserRef.current?.uid;
+      if (uid) {
+        void createCustomerPhotoCloud(uid, created).catch((err) =>
+          console.error('[HerbaRAJ createCustomerPhotoCloud]', err)
+        );
+        existingToDelete.forEach((oldId) => {
+          void deleteCustomerPhotoCloud(uid, oldId).catch((err) =>
+            console.error('[HerbaRAJ replace old photo]', err)
+          );
+        });
+      }
+    },
+    [updateDb]
+  );
+
+  const deleteCustomerPhoto = useCallback(
+    (photoId: string) => {
+      updateDb((prev) => ({
+        ...prev,
+        customerPhotos: (prev.customerPhotos || []).filter((p) => p.id !== photoId),
+      }));
+      const uid = authUserRef.current?.uid;
+      if (uid) {
+        void deleteCustomerPhotoCloud(uid, photoId).catch((err) =>
+          console.error('[HerbaRAJ deleteCustomerPhotoCloud]', err)
+        );
+      }
+    },
+    [updateDb]
+  );
+
+  const completeFollowUpById = useCallback(
+    (id: string) => {
+      const now = new Date().toISOString();
+      updateDb((prev) => ({
+        ...prev,
+        followUps: prev.followUps.map((f) =>
+          f.id === id ? { ...f, status: 'completed', completed_at: now } : f
+        ),
+      }));
+      const uid = authUserRef.current?.uid;
+      if (uid) {
+        void completeFollowUpCloud(uid, id, now).catch((err) =>
+          console.error('[HerbaRAJ completeFollowUpCloud]', err)
+        );
+      }
+    },
+    [updateDb]
+  );
+
+  const saveReportRecord = useCallback(
+    (rep: Omit<SavedReport, 'id'>) => {
+      const created: SavedReport = { ...rep, id: `rep-${Date.now()}` };
+      updateDb((prev) => ({
+        ...prev,
+        savedReports: [created, ...prev.savedReports],
+      }));
+      const uid = authUserRef.current?.uid;
+      if (uid) {
+        void createSavedReportCloud(uid, created).catch((err) =>
+          console.error('[HerbaRAJ createSavedReportCloud]', err)
         );
       }
     },
@@ -569,40 +701,101 @@ export default function App() {
   const addReading = useCallback(
     (data: Omit<BodyCompositionReading, 'id' | 'created_at'>): BodyCompositionReading => {
       const now = new Date().toISOString();
-      const created: BodyCompositionReading = {
-        ...data,
-        id: `read-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-        created_at: now,
-      };
+      const targetDate = normalizeReadingDate(data.measured_at);
+      const currentReadings = dbRef.current?.readings || [];
+
+      const sameDateReadings = currentReadings.filter(
+        (r) =>
+          r.customer_id === data.customer_id &&
+          normalizeReadingDate(r.measured_at) === targetDate
+      );
+      const oldSameDateIds = sameDateReadings.map((r) => r.id);
+
+      const newId = `read-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+      const created = mergeReadingsForDate(
+        sameDateReadings,
+        { ...data, measured_at: targetDate },
+        newId,
+        now
+      );
+
+      // Compute the latest weight for this customer across all readings after overwrite
+      const remainingCustReadings = currentReadings.filter(
+        (r) =>
+          r.customer_id === data.customer_id &&
+          normalizeReadingDate(r.measured_at) !== targetDate
+      );
+      const allCustReadingsAfter = [created, ...remainingCustReadings].sort(
+        (a, b) =>
+          b.measured_at.localeCompare(a.measured_at) || b.created_at.localeCompare(a.created_at)
+      );
+      const latestWeightReading = allCustReadingsAfter.find(
+        (r) => typeof r.body_weight_kg === 'number' && Number.isFinite(r.body_weight_kg)
+      );
+
       let updatedCust: Customer | null = null;
       const existingCust = dbRef.current?.customers.find((c) => c.id === data.customer_id);
       if (existingCust) {
         updatedCust = {
           ...existingCust,
           current_weight_kg:
-            data.body_weight_kg != null ? data.body_weight_kg : existingCust.current_weight_kg,
+            latestWeightReading?.body_weight_kg != null
+              ? latestWeightReading.body_weight_kg
+              : existingCust.current_weight_kg,
           updated_at: now,
         };
       }
-      updateDb((prev) => ({
-        ...prev,
-        readings: [created, ...prev.readings],
-        customers: prev.customers.map((c) =>
-          c.id === data.customer_id
-            ? {
-                ...c,
-                current_weight_kg:
-                  data.body_weight_kg != null ? data.body_weight_kg : c.current_weight_kg,
-                updated_at: now,
-              }
-            : c
-        ),
-      }));
+
+      updateDb((prev) => {
+        const nextReadings = [
+          created,
+          ...prev.readings.filter(
+            (r) =>
+              !(
+                r.customer_id === data.customer_id &&
+                normalizeReadingDate(r.measured_at) === targetDate
+              )
+          ),
+        ].sort(
+          (a, b) =>
+            b.measured_at.localeCompare(a.measured_at) || b.created_at.localeCompare(a.created_at)
+        );
+        return {
+          ...prev,
+          readings: nextReadings,
+          customers: prev.customers.map((c) =>
+            c.id === data.customer_id
+              ? {
+                  ...c,
+                  current_weight_kg:
+                    latestWeightReading?.body_weight_kg != null
+                      ? latestWeightReading.body_weight_kg
+                      : c.current_weight_kg,
+                  updated_at: now,
+                }
+              : c
+          ),
+        };
+      });
+
       const uid = authUserRef.current?.uid;
       if (uid) {
-        void createReadingCloud(uid, created).catch((err) =>
-          console.error('[HerbaRAJ createReadingCloud]', err)
-        );
+        void (async () => {
+          try {
+            await createReadingCloud(uid, created);
+            if (oldSameDateIds.length > 0) {
+              await Promise.all(
+                oldSameDateIds.map((oldId) =>
+                  deleteReadingCloud(uid, oldId).catch((err) =>
+                    console.error('[HerbaRAJ delete replaced reading]', err)
+                  )
+                )
+              );
+            }
+          } catch (err) {
+            console.error('[HerbaRAJ createReadingCloud]', err);
+          }
+        })();
         if (updatedCust) {
           void updateCustomerCloud(uid, updatedCust).catch((err) =>
             console.error('[HerbaRAJ updateCustomerCloud after reading]', err)
@@ -695,6 +888,22 @@ export default function App() {
       },
       addReading,
       addFollowUp,
+      completeFollowUp: completeFollowUpById,
+      saveReport: saveReportRecord,
+      selectCustomer: (id) => setActiveCustomerId(id),
+      navigateTo,
+      openReportView: (customerId, reportType, coachNote) => {
+        setActiveCustomerId(customerId);
+        setReportVoiceOverride({ reportType, coachNote, nonce: Date.now() });
+        setActivePage('reports');
+      },
+      openPhotoStudio: (customer) => {
+        setActiveCustomerId(customer.id);
+        setPhotoStudioCustomer(customer);
+      },
+      openEmailDispatch: (draft) => {
+        setVoiceEmailDraft(draft);
+      },
       startIntroMode,
       endIntroMode,
       isCustomerIntroMode: () => Boolean(handoffRef.current?.active),
@@ -715,7 +924,18 @@ export default function App() {
         handleUpdateMemory(next);
       },
     }),
-    [addCustomer, editCustomer, addReading, addFollowUp, startIntroMode, endIntroMode, handleUpdateMemory]
+    [
+      addCustomer,
+      editCustomer,
+      addReading,
+      addFollowUp,
+      completeFollowUpById,
+      saveReportRecord,
+      navigateTo,
+      startIntroMode,
+      endIntroMode,
+      handleUpdateMemory,
+    ]
   );
 
   // Send text / image message to HerbaBrain
@@ -739,13 +959,11 @@ export default function App() {
         timestamp: new Date().toISOString(),
         imagePreview: image?.preview,
       };
-      setTranscript((prev) => [...prev, userEntry]);
+      setTranscript((prev) => [...prev, userEntry].slice(-MAX_CLOUD_CHAT_MESSAGES));
 
       const uid = authUserRef.current?.uid;
       if (uid && !handoffRef.current?.active) {
-        void appendChatMessageCloud(uid, userEntry).catch((err) =>
-          console.error('[HerbaRAJ appendChatMessageCloud user]', err)
-        );
+        persistChatMessageWithPrune(uid, userEntry);
       }
 
       // Extract customer onboarding facts automatically if in Customer Intro Mode
@@ -880,12 +1098,10 @@ export default function App() {
           timestamp: new Date().toISOString(),
           toolsUsed: result.toolsUsed,
         };
-        setTranscript((prev) => [...prev, herbaEntry]);
+        setTranscript((prev) => [...prev, herbaEntry].slice(-MAX_CLOUD_CHAT_MESSAGES));
 
         if (uid && !handoffRef.current?.active) {
-          void appendChatMessageCloud(uid, herbaEntry).catch((err) =>
-            console.error('[HerbaRAJ appendChatMessageCloud herba]', err)
-          );
+          persistChatMessageWithPrune(uid, herbaEntry);
           const sessionSnippet = `Coach asked: "${text.slice(0, 120)}" → Herba replied: "${result.reply.slice(0, 180)}"`;
           handleUpdateMemory({
             ...memoryRef.current,
@@ -991,19 +1207,19 @@ export default function App() {
             const uid = authUserRef.current?.uid;
             if (uid) {
               if (userSpoken) {
-                void appendChatMessageCloud(uid, {
+                persistChatMessageWithPrune(uid, {
                   id: `vu-${Date.now() - 1}`,
                   role: 'user',
                   text: userSpoken,
                   timestamp: new Date().toISOString(),
-                }).catch(() => {});
+                });
               }
-              void appendChatMessageCloud(uid, {
+              persistChatMessageWithPrune(uid, {
                 id: finalId,
                 role: 'herba',
                 text,
                 timestamp: new Date().toISOString(),
-              }).catch(() => {});
+              });
               const sessionSnippet = userSpoken
                 ? `Voice chat — Coach: "${userSpoken.slice(0, 120)}" → Herba: "${text.slice(0, 180)}"`
                 : `Voice session — Herba: "${text.slice(0, 220)}"`;
@@ -1025,17 +1241,17 @@ export default function App() {
                 id: finalId,
                 text,
               },
-            ];
+            ].slice(-MAX_CLOUD_CHAT_MESSAGES);
           }
           return [
             ...prev,
             {
               id: finalId,
-              role: 'herba',
+              role: 'herba' as const,
               text,
               timestamp: new Date().toISOString(),
             },
-          ];
+          ].slice(-MAX_CLOUD_CHAT_MESSAGES);
         });
       },
       onLiveToolCall: async (calls) => {
@@ -1462,7 +1678,7 @@ export default function App() {
               ]);
             }}
             onOpenAddCustomer={() => setCustomerModal({ open: true, editing: null })}
-            onNavigate={setActivePage}
+            onNavigate={navigateTo}
           />
         )}
 
@@ -1470,25 +1686,21 @@ export default function App() {
           <CustomersPage
             customers={db.customers}
             readings={db.readings}
+            customerPhotos={db.customerPhotos || []}
+            dashboardSummary={dashboardSummary}
             activeCustomerId={activeCustomer?.id || ''}
+            activeSubTab={customerSubTab}
+            onChangeSubTab={setCustomerSubTab}
             onSelectActiveCustomer={setActiveCustomerId}
             onAddCustomer={() => setCustomerModal({ open: true, editing: null })}
             onEditCustomer={(c) => setCustomerModal({ open: true, editing: c })}
             onDeleteCustomer={(c) => deleteCustomer(c.id)}
-            onViewBodyComp={(id) => {
+            onOpenPhotoStudio={(c) => setPhotoStudioCustomer(c)}
+            onOpenReport={(id) => {
               setActiveCustomerId(id);
-              setActivePage('body-comp');
+              setActivePage('reports');
             }}
             onScheduleFollowUp={(id) => setFollowUpModal({ open: true, customerId: id })}
-          />
-        )}
-
-        {activePage === 'body-comp' && !isIntroLocked && (
-          <BodyCompPage
-            customers={db.customers}
-            readings={db.readings}
-            selectedCustomerId={activeCustomer?.id || ''}
-            onSelectCustomer={setActiveCustomerId}
             onOpenAddReading={(customer, prefill) =>
               setReadingModal({ open: true, customer, prefill: prefill || null })
             }
@@ -1513,6 +1725,16 @@ export default function App() {
                 prefill: { ...extracted.reading, source_type: 'screenshot' },
               });
             }}
+            onNavigate={navigateTo}
+            onAskBriefing={() => {
+              setActivePage('home');
+              void handleSendMessage("Give me today's coaching summary and follow-up plan.");
+            }}
+            onCreateBestCertificate={(custId) => {
+              setActiveCustomerId(custId);
+              setReportVoiceOverride({ reportType: 'certificate', nonce: Date.now() });
+              setActivePage('reports');
+            }}
           />
         )}
 
@@ -1521,22 +1743,11 @@ export default function App() {
             coach={db.coach}
             customers={db.customers}
             readings={db.readings}
+            customerPhotos={db.customerPhotos || []}
             savedReports={db.savedReports}
             selectedCustomerId={activeCustomer?.id || ''}
             onSelectCustomer={setActiveCustomerId}
-            onSaveReport={(rep: Omit<SavedReport, 'id'>) => {
-              const created: SavedReport = { ...rep, id: `rep-${Date.now()}` };
-              updateDb((prev) => ({
-                ...prev,
-                savedReports: [created, ...prev.savedReports],
-              }));
-              const uid = authUserRef.current?.uid;
-              if (uid) {
-                void createSavedReportCloud(uid, created).catch((err) =>
-                  console.error('[HerbaRAJ createSavedReportCloud]', err)
-                );
-              }
-            }}
+            onSaveReport={saveReportRecord}
             onDeleteReport={(id) => {
               updateDb((prev) => ({
                 ...prev,
@@ -1549,6 +1760,7 @@ export default function App() {
                 );
               }
             }}
+            voiceOverride={reportVoiceOverride}
           />
         )}
 
@@ -1557,21 +1769,7 @@ export default function App() {
             customers={db.customers}
             followUps={db.followUps}
             onSchedule={() => setFollowUpModal({ open: true, customerId: activeCustomer?.id })}
-            onComplete={(id) => {
-              const now = new Date().toISOString();
-              updateDb((prev) => ({
-                ...prev,
-                followUps: prev.followUps.map((f) =>
-                  f.id === id ? { ...f, status: 'completed', completed_at: now } : f
-                ),
-              }));
-              const uid = authUserRef.current?.uid;
-              if (uid) {
-                void completeFollowUpCloud(uid, id, now).catch((err) =>
-                  console.error('[HerbaRAJ completeFollowUpCloud]', err)
-                );
-              }
-            }}
+            onComplete={completeFollowUpById}
             onDelete={(id) => {
               updateDb((prev) => ({
                 ...prev,
@@ -1586,7 +1784,7 @@ export default function App() {
             }}
             onOpenCustomerMetrics={(id) => {
               setActiveCustomerId(id);
-              setActivePage('body-comp');
+              navigateTo('customers', 'metrics');
             }}
           />
         )}
@@ -1607,21 +1805,6 @@ export default function App() {
               void handleSendMessage(
                 `Explain "${topic.title}" in ${viewStyle} style using our verified Herbalife Fitness Manual & Knowledge Base and include its citation.`
               );
-            }}
-          />
-        )}
-
-        {activePage === 'insights' && !isIntroLocked && (
-          <InsightsPage
-            summary={dashboardSummary}
-            onNavigate={setActivePage}
-            onAskBriefing={() => {
-              setActivePage('home');
-              void handleSendMessage("Give me today's coaching summary and follow-up plan.");
-            }}
-            onCreateBestCertificate={(custId) => {
-              setActiveCustomerId(custId);
-              setActivePage('reports');
             }}
           />
         )}
@@ -1647,7 +1830,10 @@ export default function App() {
             onUpdateSettings={handleApplySettings}
             onUpdateMemory={handleUpdateMemory}
             onClearChatHistory={() => {
-              const idsToDelete = transcriptRef.current.map((m) => m.id);
+              const idsToDelete = Array.from(
+                new Set([...cloudMessageIdsRef.current, ...transcriptRef.current.map((m) => m.id)])
+              );
+              cloudMessageIdsRef.current = [];
               const uid = authUserRef.current?.uid;
               if (uid && idsToDelete.length > 0) {
                 void clearChatMessagesCloud(uid, idsToDelete).catch((err) =>
@@ -1682,6 +1868,7 @@ export default function App() {
               };
               const restoredWithProfile: HerbaDatabase = {
                 ...restored,
+                customerPhotos: Array.isArray(restored.customerPhotos) ? restored.customerPhotos : [],
                 coach: normalizedCoach,
               };
               dbRef.current = restoredWithProfile;
@@ -1711,6 +1898,9 @@ export default function App() {
                       ),
                       ...restoredWithProfile.savedReports.map((rep) =>
                         createSavedReportIfMissingCloud(uid, rep)
+                      ),
+                      ...(restoredWithProfile.customerPhotos || []).map((photo) =>
+                        createCustomerPhotoIfMissingCloud(uid, photo)
                       ),
                     ]);
                   } catch (err) {
@@ -1790,6 +1980,7 @@ export default function App() {
         <ReadingModal
           customer={readingModal.customer}
           prefill={readingModal.prefill}
+          existingReadings={db.readings.filter((r) => r.customer_id === readingModal.customer!.id)}
           onClose={() => setReadingModal({ open: false, customer: null, prefill: null })}
           onSave={(reading) => addReading(reading)}
         />
@@ -1852,6 +2043,24 @@ export default function App() {
           onSave={(customerId, dueAt, summary) => {
             addFollowUp({ customer_id: customerId, due_at: dueAt, summary, status: 'pending' });
           }}
+        />
+      )}
+
+      {photoStudioCustomer && (
+        <CustomerPhotoStudioModal
+          customer={photoStudioCustomer}
+          photos={db.customerPhotos || []}
+          onClose={() => setPhotoStudioCustomer(null)}
+          onAddPhoto={addCustomerPhoto}
+          onDeletePhoto={deleteCustomerPhoto}
+        />
+      )}
+
+      {voiceEmailDraft && (
+        <VoiceEmailDispatchModal
+          coach={db.coach}
+          draft={voiceEmailDraft}
+          onClose={() => setVoiceEmailDraft(null)}
         />
       )}
 
