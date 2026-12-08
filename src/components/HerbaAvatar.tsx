@@ -17,7 +17,7 @@ const STATE_META: Record<
 > = {
   idle: { label: 'READY', pri: PALETTE.CERULEAN_BLUE, acc: PALETTE.AQUA_TEAL, avState: 'LISTENING' },
   listening: { label: 'LISTENING', pri: PALETTE.AQUA_TEAL, acc: PALETTE.CERULEAN_BLUE, avState: 'LISTENING' },
-  muted: { label: 'MUTED', pri: PALETTE.ATTN_CORAL, acc: PALETTE.INDIGO_VIOLET, avState: 'LISTENING' },
+  muted: { label: 'MIC MUTED', pri: PALETTE.ATTN_CORAL, acc: PALETTE.INDIGO_VIOLET, avState: 'LISTENING' },
   thinking: { label: 'THINKING', pri: PALETTE.CERULEAN_BLUE, acc: PALETTE.INDIGO_VIOLET, avState: 'THINKING' },
   working: { label: 'WORKING', pri: PALETTE.AQUA_TEAL, acc: PALETTE.SLATE_COBALT, avState: 'PROCESSING' },
   speaking: { label: 'SPEAKING', pri: PALETTE.AQUA_TEAL, acc: PALETTE.CERULEAN_BLUE, avState: 'SPEAKING' },
@@ -165,6 +165,8 @@ export interface HerbaAvatarProps {
   statusDetail?: string;
   style?: AvatarStyle;
   emotion?: AvatarEmotion;
+  micMuted?: boolean;
+  voiceMuted?: boolean;
   audioLevelRef?: React.MutableRefObject<number>;
   size?: number;
   responsive?: boolean;
@@ -183,6 +185,7 @@ interface SimState {
   bob: number;
   danceX: number;
   danceY: number;
+  earCover: number;
 }
 
 export const HerbaAvatar: React.FC<HerbaAvatarProps> = ({
@@ -190,6 +193,8 @@ export const HerbaAvatar: React.FC<HerbaAvatarProps> = ({
   statusDetail = '',
   style = 'minimal_boy',
   emotion = 'neutral',
+  micMuted = false,
+  voiceMuted = false,
   audioLevelRef,
   size = 300,
   responsive = false,
@@ -200,8 +205,8 @@ export const HerbaAvatar: React.FC<HerbaAvatarProps> = ({
   const initialSize = responsive ? Math.min(size, 180) : size;
   const [fittedSize, setFittedSize] = useState<number>(initialSize);
   const renderSizeRef = useRef<number>(initialSize);
-  const propsRef = useRef({ state, statusDetail, style, emotion });
-  propsRef.current = { state, statusDetail, style, emotion };
+  const propsRef = useRef({ state, statusDetail, style, emotion, micMuted, voiceMuted });
+  propsRef.current = { state, statusDetail, style, emotion, micMuted, voiceMuted };
 
   useEffect(() => {
     if (!responsive) {
@@ -242,6 +247,7 @@ export const HerbaAvatar: React.FC<HerbaAvatarProps> = ({
     bob: 0,
     danceX: 0,
     danceY: 0,
+    earCover: 0,
   });
 
   useEffect(() => {
@@ -314,6 +320,79 @@ export const HerbaAvatar: React.FC<HerbaAvatarProps> = ({
       }
     };
 
+    const drawClosedEarsHeadphones = (
+      c: CanvasRenderingContext2D,
+      cx: number,
+      hy: number,
+      r: number,
+      sw: number,
+      cover: number,
+      earOffsetX = 0.48,
+      earY = 0.06,
+      bandTopY = -0.78
+    ) => {
+      if (cover <= 0.02) return;
+      c.save();
+      c.globalAlpha = Math.min(1, cover * 1.15);
+      const slide = (1 - cover) * r * 0.16;
+
+      // Over-head curved headband
+      c.beginPath();
+      c.moveTo(cx - r * earOffsetX - slide, hy + r * earY);
+      c.quadraticCurveTo(cx - r * (earOffsetX + 0.08), hy + r * bandTopY, cx, hy + r * bandTopY);
+      c.quadraticCurveTo(cx + r * (earOffsetX + 0.08), hy + r * bandTopY, cx + r * earOffsetX + slide, hy + r * earY);
+      c.strokeStyle = '#0E1218';
+      c.lineWidth = sw * 2.3;
+      c.lineCap = 'round';
+      c.stroke();
+      c.strokeStyle = PALETTE.ATTN_CORAL;
+      c.lineWidth = sw * 0.85;
+      c.stroke();
+
+      // Padded over-ear cups closing both ears
+      for (const side of [-1, 1]) {
+        const cupCx = cx + side * (r * earOffsetX + slide);
+        const cupCy = hy + r * earY;
+        const cupW = r * 0.2;
+        const cupH = r * 0.34;
+
+        // Soft inner ear cushion pressed tight against ear
+        drawRoundedRectPath(
+          c,
+          cupCx - side * r * 0.04 - cupW * 0.45,
+          cupCy - cupH * 0.46,
+          cupW * 0.9,
+          cupH * 0.92,
+          r * 0.08
+        );
+        c.fillStyle = '#1E2733';
+        c.fill();
+
+        // Outer earcup shell
+        drawRoundedRectPath(c, cupCx - cupW * 0.5, cupCy - cupH * 0.5, cupW, cupH, r * 0.09);
+        c.fillStyle = '#0E1218';
+        c.fill();
+        c.strokeStyle = PALETTE.ATTN_CORAL;
+        c.lineWidth = sw * 0.85;
+        c.stroke();
+
+        // Crisp muted-ear slash / X icon on each cup
+        const mx = cupCx;
+        const my = cupCy;
+        const ms = r * 0.042;
+        c.strokeStyle = PALETTE.ATTN_CORAL;
+        c.lineWidth = sw * 0.72;
+        c.lineCap = 'round';
+        c.beginPath();
+        c.moveTo(mx - ms, my - ms);
+        c.lineTo(mx + ms, my + ms);
+        c.moveTo(mx + ms, my - ms);
+        c.lineTo(mx - ms, my + ms);
+        c.stroke();
+      }
+      c.restore();
+    };
+
     const paintMinimalBoy = (
       c: CanvasRenderingContext2D,
       cx: number,
@@ -324,7 +403,8 @@ export const HerbaAvatar: React.FC<HerbaAvatarProps> = ({
       sim: SimState,
       emo: AvatarEmotion,
       speaking: boolean,
-      muted: boolean
+      earCover: number,
+      voiceMuted: boolean
     ) => {
       const amp = sim.glow;
       const thinking = emo === 'thinking';
@@ -369,33 +449,37 @@ export const HerbaAvatar: React.FC<HerbaAvatarProps> = ({
       c.lineWidth = sw * 0.85;
       c.stroke();
 
-      // Headphone band around neck
-      c.lineCap = 'round';
-      c.strokeStyle = ink;
-      c.lineWidth = sw * 2.1;
-      strokeQtArc(c, cx - r * 0.34, neckY + r * 0.02, r * 0.68, r * 0.36, 195, 150);
-      c.strokeStyle = rim;
-      c.lineWidth = sw * 0.7;
-      strokeQtArc(c, cx - r * 0.34, neckY + r * 0.02, r * 0.68, r * 0.36, 195, 150);
-
-      // Headphone cups with LED strips glowing with audio
-      for (const side of [-1, 1]) {
-        const cupCx = cx + side * r * 0.3;
-        const cupCy = neckY + r * 0.24;
-        drawRoundedRectPath(c, cupCx - r * 0.1, cupCy - r * 0.14, r * 0.2, r * 0.28, r * 0.08);
-        c.fillStyle = ink;
-        c.fill();
+      // Neck-resting headphones (fade out as Herba puts them over his ears when mic is muted)
+      if (earCover < 0.85) {
+        c.save();
+        c.globalAlpha = Math.max(0, 1 - earCover * 1.35);
+        c.lineCap = 'round';
+        c.strokeStyle = ink;
+        c.lineWidth = sw * 2.1;
+        strokeQtArc(c, cx - r * 0.34, neckY + r * 0.02, r * 0.68, r * 0.36, 195, 150);
         c.strokeStyle = rim;
-        c.lineWidth = sw * 0.75;
-        c.stroke();
+        c.lineWidth = sw * 0.7;
+        strokeQtArc(c, cx - r * 0.34, neckY + r * 0.02, r * 0.68, r * 0.36, 195, 150);
 
-        const ledHex = speaking ? accHex : priHex;
-        c.beginPath();
-        c.moveTo(cupCx, cupCy - r * 0.07);
-        c.lineTo(cupCx, cupCy + r * 0.07);
-        c.strokeStyle = hexToRgba(ledHex, (160 + 95 * amp) / 255);
-        c.lineWidth = sw * 0.65;
-        c.stroke();
+        for (const side of [-1, 1]) {
+          const cupCx = cx + side * r * 0.3;
+          const cupCy = neckY + r * 0.24;
+          drawRoundedRectPath(c, cupCx - r * 0.1, cupCy - r * 0.14, r * 0.2, r * 0.28, r * 0.08);
+          c.fillStyle = ink;
+          c.fill();
+          c.strokeStyle = rim;
+          c.lineWidth = sw * 0.75;
+          c.stroke();
+
+          const ledHex = speaking ? accHex : priHex;
+          c.beginPath();
+          c.moveTo(cupCx, cupCy - r * 0.07);
+          c.lineTo(cupCx, cupCy + r * 0.07);
+          c.strokeStyle = hexToRgba(ledHex, (160 + 95 * amp) / 255);
+          c.lineWidth = sw * 0.65;
+          c.stroke();
+        }
+        c.restore();
       }
 
       // Ears
@@ -524,16 +608,17 @@ export const HerbaAvatar: React.FC<HerbaAvatarProps> = ({
       c.lineWidth = sw * 0.78;
       c.stroke();
 
-      // Mouth / Lip-Sync
+      // Mouth / Lip-Sync (X on mouth strictly when Herba voice replies are Off)
       const my = hy + r * 0.34;
-      if (muted) {
-        c.strokeStyle = hexToRgba(accHex, 0.9);
-        c.lineWidth = sw * 0.9;
+      if (voiceMuted) {
+        c.strokeStyle = PALETTE.INDIGO_VIOLET;
+        c.lineWidth = sw * 0.95;
+        c.lineCap = 'round';
         c.beginPath();
-        c.moveTo(cx - r * 0.05, my - r * 0.03);
-        c.lineTo(cx + r * 0.05, my + r * 0.03);
-        c.moveTo(cx + r * 0.05, my - r * 0.03);
-        c.lineTo(cx - r * 0.05, my + r * 0.03);
+        c.moveTo(cx - r * 0.055, my - r * 0.032);
+        c.lineTo(cx + r * 0.055, my + r * 0.032);
+        c.moveTo(cx + r * 0.055, my - r * 0.032);
+        c.lineTo(cx - r * 0.055, my + r * 0.032);
         c.stroke();
       } else if (sim.mouth > 0.06) {
         const mw = r * (0.11 + 0.07 * Math.max(0, sim.wide));
@@ -562,6 +647,9 @@ export const HerbaAvatar: React.FC<HerbaAvatarProps> = ({
         strokeQtArc(c, cx - r * 0.1, my - r * 0.06, r * 0.2, r * 0.1, 200, 140);
       }
 
+      // Close ears with headphones when mic is muted
+      drawClosedEarsHeadphones(c, cx, hy, r, sw, earCover, 0.49, 0.06, -0.82);
+
       drawEmotionAccents(c, cx, hy, r, priHex, amp, emo, sim.t);
     };
 
@@ -571,11 +659,12 @@ export const HerbaAvatar: React.FC<HerbaAvatarProps> = ({
       cy: number,
       r: number,
       priHex: string,
-      accHex: string,
+      _accHex: string,
       sim: SimState,
       emo: AvatarEmotion,
       speaking: boolean,
-      muted: boolean
+      earCover: number,
+      voiceMuted: boolean
     ) => {
       const amp = sim.glow;
       const thinking = emo === 'thinking';
@@ -718,14 +807,15 @@ export const HerbaAvatar: React.FC<HerbaAvatarProps> = ({
       c.lineWidth = sw * 0.8;
       strokeQtArc(c, cx - r * 0.02, hy + r * 0.14, r * 0.06, r * 0.08, -70, 150);
       const my = hy + r * 0.32;
-      if (muted) {
-        c.strokeStyle = hexToRgba(accHex, 0.9);
-        c.lineWidth = sw * 0.9;
+      if (voiceMuted) {
+        c.strokeStyle = '#F5F9EF';
+        c.lineWidth = sw * 0.95;
+        c.lineCap = 'round';
         c.beginPath();
-        c.moveTo(cx - r * 0.05, my - r * 0.03);
-        c.lineTo(cx + r * 0.05, my + r * 0.03);
-        c.moveTo(cx + r * 0.05, my - r * 0.03);
-        c.lineTo(cx - r * 0.05, my + r * 0.03);
+        c.moveTo(cx - r * 0.055, my - r * 0.032);
+        c.lineTo(cx + r * 0.055, my + r * 0.032);
+        c.moveTo(cx + r * 0.055, my - r * 0.032);
+        c.lineTo(cx - r * 0.055, my + r * 0.032);
         c.stroke();
       } else if (sim.mouth > 0.06) {
         const mw = r * (0.11 + 0.07 * Math.max(0, sim.wide));
@@ -747,6 +837,9 @@ export const HerbaAvatar: React.FC<HerbaAvatarProps> = ({
         strokeQtArc(c, cx - r * 0.11, my - r * 0.06, r * 0.22, r * 0.11, 200, 140);
       }
 
+      // Close ears with headphones when mic is muted
+      drawClosedEarsHeadphones(c, cx, hy, r, sw, earCover, 0.49, 0.07, -0.84);
+
       drawEmotionAccents(c, cx, hy, r, priHex, amp, emo, sim.t);
     };
 
@@ -759,7 +852,9 @@ export const HerbaAvatar: React.FC<HerbaAvatarProps> = ({
       _accHex: string,
       sim: SimState,
       emo: AvatarEmotion,
-      speaking: boolean
+      speaking: boolean,
+      earCover: number,
+      voiceMuted: boolean
     ) => {
       const amp = sim.glow;
       const dancing = emo === 'dance' || emo === 'happy' || emo === 'excited';
@@ -883,16 +978,33 @@ export const HerbaAvatar: React.FC<HerbaAvatarProps> = ({
         }
       }
 
-      // Visor mouth
+      // Visor mouth (X strictly when Herba voice replies are Off)
       const my = hy + r * 0.06;
-      c.fillStyle = glowCyan;
-      if (speaking && sim.mouth > 0.08) {
+      if (voiceMuted) {
+        c.strokeStyle = PALETTE.ATTN_CORAL;
+        c.lineWidth = Math.max(2.6, r * 0.035);
+        c.lineCap = 'round';
+        c.beginPath();
+        c.moveTo(cx - r * 0.065, my - r * 0.04);
+        c.lineTo(cx + r * 0.065, my + r * 0.04);
+        c.moveTo(cx + r * 0.065, my - r * 0.04);
+        c.lineTo(cx - r * 0.065, my + r * 0.04);
+        c.stroke();
+      } else if (speaking && sim.mouth > 0.08) {
+        c.fillStyle = glowCyan;
         const mw = r * (0.11 + 0.05 * Math.max(0, sim.wide));
         const mh = r * (0.05 + 0.09 * sim.mouth);
         drawRoundedRectPath(c, cx - mw, my - mh * 0.3, mw * 2, mh, mh * 0.45);
         c.fill();
       } else {
+        c.fillStyle = glowCyan;
         fillStrokeQtChord(c, cx - r * 0.11, my - r * 0.04, r * 0.22, r * 0.14, 180, 180, true, false);
+      }
+
+      // Close robot ear-pods when mic is muted
+      if (earCover > 0.02) {
+        const sw = Math.max(2.0, r * 0.032);
+        drawClosedEarsHeadphones(c, cx, hy, r, sw, earCover, 0.65, -0.06, -0.7);
       }
 
       drawEmotionAccents(c, cx, hy, r, priHex, amp, emo, sim.t);
@@ -907,7 +1019,8 @@ export const HerbaAvatar: React.FC<HerbaAvatarProps> = ({
       _accHex: string,
       sim: SimState,
       emo: AvatarEmotion,
-      muted: boolean
+      earCover: number,
+      voiceMuted: boolean
     ) => {
       const amp = sim.glow;
       const dancing = emo === 'dance' || emo === 'happy' || emo === 'excited';
@@ -1020,14 +1133,15 @@ export const HerbaAvatar: React.FC<HerbaAvatarProps> = ({
       }
 
       const my = hy + r * 0.24;
-      if (muted) {
+      if (voiceMuted) {
         c.strokeStyle = magenta;
         c.lineWidth = 2.8;
+        c.lineCap = 'round';
         c.beginPath();
-        c.moveTo(cx - r * 0.06, my - r * 0.04);
-        c.lineTo(cx + r * 0.06, my + r * 0.04);
-        c.moveTo(cx + r * 0.06, my - r * 0.04);
-        c.lineTo(cx - r * 0.06, my + r * 0.04);
+        c.moveTo(cx - r * 0.065, my - r * 0.042);
+        c.lineTo(cx + r * 0.065, my + r * 0.042);
+        c.moveTo(cx + r * 0.065, my - r * 0.042);
+        c.lineTo(cx - r * 0.065, my + r * 0.042);
         c.stroke();
       } else if (sim.mouth > 0.06) {
         const mw = r * (0.16 + 0.06 * Math.max(0, sim.wide));
@@ -1045,6 +1159,11 @@ export const HerbaAvatar: React.FC<HerbaAvatarProps> = ({
         fillStrokeQtChord(c, cx - r * 0.18, my - r * 0.06, r * 0.36, r * 0.18, 180, 180, true, true);
       }
 
+      if (earCover > 0.02) {
+        const sw = Math.max(2.0, r * 0.032);
+        drawClosedEarsHeadphones(c, cx, hy, r, sw, earCover, 0.78, -0.02, -0.96);
+      }
+
       drawEmotionAccents(c, cx, hy, r, priHex, amp, emo, sim.t);
     };
 
@@ -1052,16 +1171,25 @@ export const HerbaAvatar: React.FC<HerbaAvatarProps> = ({
       const dt = Math.min(0.05, Math.max(0.001, (now - lastTs) / 1000));
       lastTs = now;
 
-      const { state: st, statusDetail: detail, style: avStyle, emotion: baseEmo } = propsRef.current;
+      const {
+        state: st,
+        statusDetail: detail,
+        style: avStyle,
+        emotion: baseEmo,
+        micMuted: isMicMutedProp,
+        voiceMuted: isVoiceMutedProp,
+      } = propsRef.current;
       const meta = STATE_META[st] || STATE_META.idle;
       const sim = simRef.current;
-      const speaking = st === 'speaking';
-      const muted = st === 'muted';
-      const rawLevel = muted
-        ? 0
-        : speaking || st === 'listening'
-        ? Math.max(0, Math.min(1, audioLevelRef?.current ?? (speaking ? 0.45 : 0.18)))
-        : 0.1;
+      const effectiveMicMuted = Boolean(isMicMutedProp || st === 'muted');
+      const effectiveVoiceMuted = Boolean(isVoiceMutedProp);
+      const speaking = st === 'speaking' && !effectiveVoiceMuted;
+      const rawLevel =
+        effectiveMicMuted && !speaking
+          ? 0
+          : speaking || st === 'listening'
+          ? Math.max(0, Math.min(1, audioLevelRef?.current ?? (speaking ? 0.45 : 0.18)))
+          : 0.1;
 
       const activeEmo: AvatarEmotion =
         st === 'thinking' || st === 'working' || st === 'waiting_confirmation'
@@ -1075,6 +1203,7 @@ export const HerbaAvatar: React.FC<HerbaAvatarProps> = ({
         sim.t += dt;
       }
       sim.glow += (rawLevel - sim.glow) * rate(dt, 0.08);
+      sim.earCover += ((effectiveMicMuted ? 1 : 0) - sim.earCover) * rate(dt, 0.075);
 
       if (speaking) {
         const targetOpen = Math.max(0.06, Math.min(1.0, rawLevel * 1.15));
@@ -1225,17 +1354,71 @@ export const HerbaAvatar: React.FC<HerbaAvatarProps> = ({
       const dcx = cx + sim.danceX * r;
       const dcy = cy + sim.danceY * r;
       if (avStyle === 'handsome_boy') {
-        paintHandsomeBoy(ctx, dcx, dcy, r, meta.pri, meta.acc, sim, activeEmo, speaking, muted);
+        paintHandsomeBoy(
+          ctx,
+          dcx,
+          dcy,
+          r,
+          meta.pri,
+          meta.acc,
+          sim,
+          activeEmo,
+          speaking,
+          sim.earCover,
+          effectiveVoiceMuted
+        );
       } else if (avStyle === 'cute_robot') {
-        paintCuteRobot(ctx, dcx, dcy, r, meta.pri, meta.acc, sim, activeEmo, speaking);
+        paintCuteRobot(
+          ctx,
+          dcx,
+          dcy,
+          r,
+          meta.pri,
+          meta.acc,
+          sim,
+          activeEmo,
+          speaking,
+          sim.earCover,
+          effectiveVoiceMuted
+        );
       } else if (avStyle === 'holo_blob') {
-        paintHoloBlob(ctx, dcx, dcy, r, meta.pri, meta.acc, sim, activeEmo, muted);
+        paintHoloBlob(
+          ctx,
+          dcx,
+          dcy,
+          r,
+          meta.pri,
+          meta.acc,
+          sim,
+          activeEmo,
+          sim.earCover,
+          effectiveVoiceMuted
+        );
       } else {
-        paintMinimalBoy(ctx, dcx, dcy, r, meta.pri, meta.acc, sim, activeEmo, speaking, muted);
+        paintMinimalBoy(
+          ctx,
+          dcx,
+          dcy,
+          r,
+          meta.pri,
+          meta.acc,
+          sim,
+          activeEmo,
+          speaking,
+          sim.earCover,
+          effectiveVoiceMuted
+        );
       }
 
       // 4. Status badge pill centered below avatar
-      const badgeText = detail ? `${meta.label} · ${detail.slice(0, 26)}` : meta.label;
+      const badgeText =
+        effectiveMicMuted && effectiveVoiceMuted
+          ? 'MIC & VOICE OFF'
+          : effectiveVoiceMuted && !detail && st === 'idle'
+          ? 'VOICE OFF'
+          : detail
+          ? `${meta.label} · ${detail.slice(0, 26)}`
+          : meta.label;
       const badgeFontSize = activeSize < 175 ? 10 : 11;
       ctx.font = `700 ${badgeFontSize}px "Plus Jakarta Sans", system-ui, sans-serif`;
       const tw = ctx.measureText(badgeText).width;

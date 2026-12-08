@@ -181,6 +181,8 @@ export default function App() {
   }, []);
   const [pendingConfirmation, setPendingConfirmation] = useState<PendingConfirmation | null>(null);
   const [isVoiceActive, setIsVoiceActive] = useState(false);
+  const [isVoiceConnecting, setIsVoiceConnecting] = useState(false);
+  const [voiceMode, setVoiceMode] = useState<'off' | 'live' | 'webspeech'>('off');
   const [isMuted, setIsMuted] = useState(false);
 
   // Privacy-locked Customer Introduction Mode
@@ -339,6 +341,8 @@ export default function App() {
         if (!user) {
           voiceRef.current?.stopAll();
           setIsVoiceActive(false);
+          setIsVoiceConnecting(false);
+          setVoiceMode('off');
           authUserRef.current = null;
           setAuthUser(null);
           dbRef.current = null;
@@ -440,6 +444,8 @@ export default function App() {
   const handleSignOut = async () => {
     voiceRef.current?.stopAll();
     setIsVoiceActive(false);
+    setIsVoiceConnecting(false);
+    setVoiceMode('off');
     setActivePage('home');
     setAuthError(null);
     setAuthNotice(null);
@@ -449,6 +455,8 @@ export default function App() {
   const handleSwitchAccount = async () => {
     voiceRef.current?.stopAll();
     setIsVoiceActive(false);
+    setIsVoiceConnecting(false);
+    setVoiceMode('off');
     setActivePage('home');
     setAuthError(null);
     setForceGoogleAccountPicker(true);
@@ -944,8 +952,9 @@ export default function App() {
       const currentDb = dbRef.current;
       if (!currentDb) return;
 
-      // Unlock Web Audio synchronously within user click/Enter gesture so TTS plays cleanly
+      // Unlock Web Audio synchronously within user click/Enter gesture and stop any prior spoken reply
       voiceRef.current?.unlockAudio();
+      voiceRef.current?.stopPlaybackOnly();
 
       // Cancel any prior in-flight turn
       abortRef.current?.abort();
@@ -1019,7 +1028,7 @@ export default function App() {
             ]);
             setHerbaState('completed');
             setStatusDetail('');
-            if (currentDb.settings.speakResponses && !isMuted) {
+            if (currentDb.settings.speakResponses) {
               void voiceRef.current?.speakText(
                 replyText,
                 currentDb.settings.voiceName,
@@ -1111,14 +1120,14 @@ export default function App() {
         }
 
         setStatusDetail('');
-        if (currentDb.settings.speakResponses && !isMuted) {
+        if (currentDb.settings.speakResponses) {
           void voiceRef.current?.speakText(
             result.reply,
             currentDb.settings.voiceName,
             currentDb.settings.speechLanguage || 'auto'
           );
         } else if (!pendingConfirmation) {
-          setHerbaState(voiceRef.current?.isVoiceRunning() ? 'listening' : 'idle');
+          setHerbaState(voiceRef.current?.isVoiceRunning() ? (isMuted ? 'muted' : 'listening') : 'idle');
         }
       } catch (err) {
         if (ctrl.signal.aborted) return;
@@ -1169,6 +1178,16 @@ export default function App() {
       onStateChange: (st, detail = '') => {
         setHerbaState(st);
         setStatusDetail(detail);
+        const activeMode = voiceRef.current?.getActiveMode() || 'off';
+        setVoiceMode(activeMode);
+        if (st === 'idle' && activeMode === 'off') {
+          setIsVoiceActive(false);
+          setIsVoiceConnecting(false);
+          setIsMuted(false);
+        } else if (activeMode !== 'off') {
+          setIsVoiceActive(true);
+          setIsVoiceConnecting(false);
+        }
       },
       onUserTranscript: (text) => {
         if (!text.trim()) return;
@@ -1269,13 +1288,26 @@ export default function App() {
         void sendMsgRef.current(text);
       },
       onError: (message) => {
-        setTranscript((prev) => [
-          ...prev,
-          { id: `ve-${Date.now()}`, role: 'system', text: message, timestamp: new Date().toISOString() },
-        ]);
+        setTranscript((prev) =>
+          [
+            ...prev,
+            { id: `ve-${Date.now()}`, role: 'system' as const, text: message, timestamp: new Date().toISOString() },
+          ].slice(-MAX_CLOUD_CHAT_MESSAGES)
+        );
+      },
+      onSessionNotice: (message) => {
+        setTranscript((prev) =>
+          [
+            ...prev,
+            { id: `vn-${Date.now()}`, role: 'system' as const, text: message, timestamp: new Date().toISOString() },
+          ].slice(-MAX_CLOUD_CHAT_MESSAGES)
+        );
       },
     });
     voiceRef.current = engine;
+    if (dbRef.current) {
+      engine.setSpeakerMuted(!dbRef.current.settings.speakResponses);
+    }
     const handleUnlock = () => {
       engine.unlockAudio();
     };
@@ -1288,19 +1320,20 @@ export default function App() {
     };
   }, [toolCtx]);
 
-  const handleToggleVoice = async () => {
+  // Keep voice engine speaker mute synced with coach settings
+  useEffect(() => {
+    if (db && voiceRef.current) {
+      voiceRef.current.setSpeakerMuted(!db.settings.speakResponses);
+    }
+  }, [db?.settings.speakResponses]);
+
+  const startVoiceSession = async (announceRestart = false) => {
     const engine = voiceRef.current;
     const currentDb = dbRef.current;
     if (!engine || !currentDb) return;
 
-    if (isVoiceActive) {
-      engine.stopAll();
-      setIsVoiceActive(false);
-      setIsMuted(false);
-      setHerbaState('idle');
-      setStatusDetail('');
-      return;
-    }
+    setIsVoiceConnecting(true);
+    engine.setSpeakerMuted(!currentDb.settings.speakResponses);
 
     const activeCust = currentDb.customers.find((c) => c.id === activeCustomerId) || null;
     const systemInstruction = buildSystemPrompt({
@@ -1319,26 +1352,64 @@ export default function App() {
       speechLanguage: currentDb.settings.speechLanguage || 'auto',
       isCustomerIntroMode: Boolean(handoffRef.current?.active),
     });
+
+    setIsVoiceConnecting(false);
+    if (mode === 'failed') {
+      setIsVoiceActive(false);
+      setVoiceMode('off');
+      setIsMuted(false);
+      setHerbaState('idle');
+      setStatusDetail('');
+      return;
+    }
     setIsVoiceActive(true);
+    setVoiceMode(mode);
     setIsMuted(false);
-    setTranscript((prev) => [
-      ...prev,
-      {
-        id: `sys-${Date.now()}`,
-        role: 'system',
-        text:
-          mode === 'live'
-            ? 'Gemini Live voice session active. Speak naturally — Herba is listening.'
-            : 'Voice listening active via Web Speech + Gemini coaching.',
-        timestamp: new Date().toISOString(),
-      },
-    ]);
+    setTranscript((prev) =>
+      [
+        ...prev,
+        {
+          id: `sys-${Date.now()}`,
+          role: 'system' as const,
+          text: announceRestart
+            ? mode === 'live'
+              ? 'Live voice refreshed and ready.'
+              : 'Voice listening refreshed and ready.'
+            : mode === 'live'
+            ? 'Live voice session active. Speak naturally — Herba is listening.'
+            : 'Voice listening active — speak naturally and Herba will respond.',
+          timestamp: new Date().toISOString(),
+        },
+      ].slice(-MAX_CLOUD_CHAT_MESSAGES)
+    );
+  };
+
+  const handleToggleVoice = async () => {
+    const engine = voiceRef.current;
+    if (!engine) return;
+
+    if (isVoiceActive || isVoiceConnecting) {
+      engine.stopAll();
+      setIsVoiceActive(false);
+      setIsVoiceConnecting(false);
+      setVoiceMode('off');
+      setIsMuted(false);
+      setHerbaState('idle');
+      setStatusDetail('');
+      return;
+    }
+
+    await startVoiceSession(false);
+  };
+
+  const handleReconnectVoice = async () => {
+    await startVoiceSession(true);
   };
 
   const handleToggleMute = () => {
     const next = !isMuted;
     setIsMuted(next);
-    voiceRef.current?.setMuted(next);
+    voiceRef.current?.setMicMuted(next);
   };
 
   const handleInterrupt = () => {
@@ -1376,7 +1447,8 @@ export default function App() {
       const engine = voiceRef.current;
       if (!engine) return;
 
-      // Stop any in-flight playback using the previous voice
+      // Sync speaker mute and stop any in-flight playback using the previous voice
+      engine.setSpeakerMuted(!normalized.speakResponses);
       if (voiceOrLangChanged || !normalized.speakResponses) {
         engine.stopPlaybackOnly();
       }
@@ -1401,18 +1473,29 @@ export default function App() {
             speechLanguage: normalized.speechLanguage || 'auto',
             isCustomerIntroMode: Boolean(handoffRef.current?.active),
           })
-          .then(() => {
+          .then((mode) => {
+            if (mode === 'failed') {
+              setIsVoiceActive(false);
+              setIsVoiceConnecting(false);
+              setVoiceMode('off');
+              setIsMuted(false);
+              return;
+            }
             setIsVoiceActive(true);
+            setIsVoiceConnecting(false);
+            setVoiceMode(mode);
             setIsMuted(false);
-            setTranscript((prev) => [
-              ...prev,
-              {
-                id: `sys-voice-${Date.now()}`,
-                role: 'system',
-                text: `Voice switched to ${normalized.voiceName} (${normalized.speechLanguage || 'auto'}).`,
-                timestamp: new Date().toISOString(),
-              },
-            ]);
+            setTranscript((prev) =>
+              [
+                ...prev,
+                {
+                  id: `sys-voice-${Date.now()}`,
+                  role: 'system' as const,
+                  text: `Voice switched to ${normalized.voiceName} (${normalized.speechLanguage || 'auto'}).`,
+                  timestamp: new Date().toISOString(),
+                },
+              ].slice(-MAX_CLOUD_CHAT_MESSAGES)
+            );
           });
       }
     },
@@ -1655,10 +1738,20 @@ export default function App() {
               ]);
             }}
             isVoiceActive={isVoiceActive}
+            isVoiceConnecting={isVoiceConnecting}
+            voiceMode={voiceMode}
             isMuted={isMuted}
+            speakResponses={db.settings.speakResponses}
             onSendMessage={handleSendMessage}
             onToggleVoice={handleToggleVoice}
+            onReconnectVoice={handleReconnectVoice}
             onToggleMute={handleToggleMute}
+            onToggleSpeakResponses={() =>
+              handleApplySettings({
+                ...db.settings,
+                speakResponses: !db.settings.speakResponses,
+              })
+            }
             onInterrupt={handleInterrupt}
             activeCustomer={activeCustomer}
             dashboardSummary={dashboardSummary}

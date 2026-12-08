@@ -35,7 +35,7 @@ export const DocumentationSubPage: React.FC<DocumentationSubPageProps> = ({ onBa
               </h1>
             </div>
             <p className="text-xs text-[#4A6650] mt-0.5">
-              High-level handbook covering every workflow, voice command, metrics chart, report, and privacy control.
+              <strong>HerbaRAJ</strong> aka <strong>Herba</strong> (<em>Real-time Assistance &amp; Journal</em>) &mdash; high-level handbook covering every workflow, voice command, metrics chart, report, and privacy control.
             </p>
           </div>
         </div>

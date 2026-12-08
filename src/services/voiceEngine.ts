@@ -9,13 +9,42 @@ export interface VoiceCallbacks {
   ) => Promise<Array<{ id?: string; name: string; response: Record<string, unknown> }>>;
   onFallbackUserUtterance: (text: string) => void;
   onError: (message: string) => void;
+  onSessionNotice?: (message: string) => void;
 }
 
-function float32ToPcm16Base64(float32: Float32Array): string {
-  const buf = new ArrayBuffer(float32.length * 2);
+export interface VoiceStartOptions {
+  preferLive: boolean;
+  systemInstruction: string;
+  voiceName: string;
+  speechLanguage?: string;
+  isCustomerIntroMode: boolean;
+}
+
+function downsampleFloat32(input: Float32Array, inputRate: number, targetRate = 16000): Float32Array {
+  if (!inputRate || inputRate === targetRate) return input;
+  const ratio = inputRate / targetRate;
+  const outLength = Math.max(1, Math.round(input.length / ratio));
+  const output = new Float32Array(outLength);
+  for (let i = 0; i < outLength; i++) {
+    const start = Math.floor(i * ratio);
+    const end = Math.min(input.length, Math.floor((i + 1) * ratio));
+    let sum = 0;
+    let count = 0;
+    for (let j = start; j < end; j++) {
+      sum += input[j];
+      count++;
+    }
+    output[i] = count > 0 ? sum / count : input[Math.min(start, input.length - 1)];
+  }
+  return output;
+}
+
+function float32ToPcm16Base64(float32: Float32Array, inputSampleRate = 16000): string {
+  const samples = downsampleFloat32(float32, inputSampleRate, 16000);
+  const buf = new ArrayBuffer(samples.length * 2);
   const view = new DataView(buf);
-  for (let i = 0; i < float32.length; i++) {
-    const s = Math.max(-1, Math.min(1, float32[i]));
+  for (let i = 0; i < samples.length; i++) {
+    const s = Math.max(-1, Math.min(1, samples[i]));
     view.setInt16(i * 2, s < 0 ? s * 0x8000 : s * 0x7fff, true);
   }
   const bytes = new Uint8Array(buf);
@@ -24,6 +53,39 @@ function float32ToPcm16Base64(float32: Float32Array): string {
     bin += String.fromCharCode(bytes[i]);
   }
   return btoa(bin);
+}
+
+function classifyMicError(err: unknown): { isMicBlocked: boolean; userMessage: string } {
+  const name = err instanceof Error ? err.name : '';
+  const msg = err instanceof Error ? err.message : String(err || '');
+  const combined = `${name} ${msg}`.toLowerCase();
+
+  if (
+    name === 'NotAllowedError' ||
+    name === 'PermissionDeniedError' ||
+    name === 'SecurityError' ||
+    /not-allowed|permission\s*denied|permission\s*dismissed|denied\s*permission/.test(combined)
+  ) {
+    return {
+      isMicBlocked: true,
+      userMessage:
+        'Microphone permission is blocked. Click the lock or microphone icon in your browser address bar, allow Microphone access, and click Start Voice again.',
+    };
+  }
+  if (name === 'NotFoundError' || name === 'DevicesNotFoundError' || /requested device not found/.test(combined)) {
+    return {
+      isMicBlocked: true,
+      userMessage: 'No microphone was detected on this device. Connect a microphone and click Start Voice again.',
+    };
+  }
+  if (name === 'NotReadableError' || name === 'TrackStartError' || /could not start audio source/.test(combined)) {
+    return {
+      isMicBlocked: true,
+      userMessage:
+        'Your microphone is currently busy in another app or browser tab. Close the other app and click Start Voice again.',
+    };
+  }
+  return { isMicBlocked: false, userMessage: msg };
 }
 
 function pcm16Base64ToFloat32(base64: string): Float32Array<ArrayBuffer> {
@@ -46,6 +108,7 @@ export class HerbaVoiceEngine {
   private ws: WebSocket | null = null;
   private inputCtx: AudioContext | null = null;
   private outputCtx: AudioContext | null = null;
+  private outputGain: GainNode | null = null;
   private ttsCtx: AudioContext | null = null;
   private outputAnalyser: AnalyserNode | null = null;
   private inputAnalyser: AnalyserNode | null = null;
@@ -54,28 +117,39 @@ export class HerbaVoiceEngine {
   private nextStartTime = 0;
   private activeSources: AudioBufferSourceNode[] = [];
   private activeTtsAudio: HTMLAudioElement | null = null;
+  private activeTtsFetchAbort: AbortController | null = null;
+  private cancelCurrentPlayback: (() => void) | null = null;
   private synthEnvelopeTimer: number | null = null;
   private analyserRaf: number | null = null;
+  private playbackWatchdogTimer: number | null = null;
+  private wsKeepAliveTimer: number | null = null;
+  private wsPongTimeoutTimer: number | null = null;
   private recognition: unknown = null;
   private recognitionPausedForTts = false;
-  private isMuted = false;
+  private isMicMuted = false;
+  private isSpeakerMuted = false;
   private isLiveConnected = false;
   private liveModeActive = false;
+  private ignoreLiveAudioUntilNextTurn = false;
+  private interruptedAt = 0;
+  private userInitiatedStop = false;
+  private hasAutoReconnected = false;
+  private startSeq = 0;
+  private lastStartOptions: VoiceStartOptions | null = null;
   private outputTranscriptBuffer = '';
   private speakToken = 0;
   private synthKeepAliveTimer: number | null = null;
   private callbacks: VoiceCallbacks;
 
-  // Target ~25–30s per audio segment (~460 chars), seamlessly continuing across consecutive
-  // sentence-complete segments (60s+ if needed) until every bit of information is shared.
   private static readonly SPEECH_CHUNK_CHARS = 460;
   private static readonly MAX_SPEECH_CHUNKS = 12;
+  private static readonly TTS_FETCH_TIMEOUT_MS = 14_000;
 
   constructor(callbacks: VoiceCallbacks) {
     this.callbacks = callbacks;
   }
 
-  /** Unlock and resume shared Web Audio context synchronously inside a user gesture */
+  /** Unlock and resume shared Web Audio contexts synchronously inside a user gesture */
   public unlockAudio(): void {
     try {
       if (!this.ttsCtx || this.ttsCtx.state === 'closed') {
@@ -92,6 +166,9 @@ export class HerbaVoiceEngine {
       if (this.outputCtx && this.outputCtx.state === 'suspended') {
         void this.outputCtx.resume();
       }
+      if (this.inputCtx && this.inputCtx.state === 'suspended') {
+        void this.inputCtx.resume();
+      }
     } catch {
       // ignore unlock errors on restricted environments
     }
@@ -105,15 +182,78 @@ export class HerbaVoiceEngine {
     return this.liveModeActive && this.isLiveConnected;
   }
 
-  public setMuted(muted: boolean): void {
-    this.isMuted = muted;
+  public getActiveMode(): 'live' | 'webspeech' | 'off' {
+    if (this.liveModeActive && this.isLiveConnected) return 'live';
+    if (this.recognition !== null) return 'webspeech';
+    return 'off';
+  }
+
+  public isSpeaking(): boolean {
+    return (
+      this.activeSources.length > 0 ||
+      this.activeTtsAudio !== null ||
+      (typeof window !== 'undefined' &&
+        'speechSynthesis' in window &&
+        window.speechSynthesis.speaking)
+    );
+  }
+
+  /** Mute/unmute ONLY the microphone input without blocking Herba's voice responses */
+  public setMicMuted(muted: boolean): void {
+    this.isMicMuted = muted;
+    if (this.micStream) {
+      this.micStream.getAudioTracks().forEach((track) => {
+        track.enabled = !muted;
+      });
+    }
+
+    const rec = this.recognition as { stop?: () => void; start?: () => void } | null;
+    if (rec) {
+      if (muted) {
+        try {
+          rec.stop?.();
+        } catch {
+          // ignore
+        }
+      } else if (!this.recognitionPausedForTts) {
+        try {
+          rec.start?.();
+        } catch {
+          // ignore restart collision
+        }
+      }
+    }
+
     if (muted) {
       this.audioLevelRef.current = 0;
-      this.callbacks.onStateChange('muted');
+      if (this.isVoiceRunning()) {
+        this.callbacks.onStateChange('muted');
+      }
     } else if (this.isVoiceRunning()) {
-      this.callbacks.onStateChange('listening');
+      this.callbacks.onStateChange(this.isSpeaking() ? 'speaking' : 'listening');
     } else {
       this.callbacks.onStateChange('idle');
+    }
+  }
+
+  /** Backward-compatible alias for mic mute */
+  public setMuted(muted: boolean): void {
+    this.setMicMuted(muted);
+  }
+
+  /** Mute/unmute Herba's speaker output independently of the microphone */
+  public setSpeakerMuted(muted: boolean): void {
+    this.isSpeakerMuted = muted;
+    if (this.outputGain && this.outputCtx) {
+      this.outputGain.gain.setTargetAtTime(muted ? 0 : 1, this.outputCtx.currentTime, 0.02);
+    }
+    if (muted) {
+      this.stopPlaybackOnly();
+      if (this.isVoiceRunning()) {
+        this.callbacks.onStateChange(this.isMicMuted ? 'muted' : 'listening');
+      } else {
+        this.callbacks.onStateChange('idle');
+      }
     }
   }
 
@@ -123,7 +263,7 @@ export class HerbaVoiceEngine {
 
     const tick = () => {
       let level = 0;
-      if (this.outputAnalyser && this.activeSources.length > 0) {
+      if (this.outputAnalyser && this.activeSources.length > 0 && !this.isSpeakerMuted) {
         this.outputAnalyser.getByteTimeDomainData(dataBuf);
         let sumSq = 0;
         for (let i = 0; i < dataBuf.length; i++) {
@@ -131,7 +271,7 @@ export class HerbaVoiceEngine {
           sumSq += v * v;
         }
         level = Math.min(1, Math.sqrt(sumSq / dataBuf.length) * 3.8);
-      } else if (!this.isMuted && this.inputAnalyser && this.liveModeActive) {
+      } else if (!this.isMicMuted && this.inputAnalyser && this.liveModeActive) {
         this.inputAnalyser.getByteTimeDomainData(dataBuf);
         let sumSq = 0;
         for (let i = 0; i < dataBuf.length; i++) {
@@ -156,46 +296,152 @@ export class HerbaVoiceEngine {
     this.audioLevelRef.current = 0;
   }
 
+  private startLiveWatchdogs(): void {
+    this.stopLiveWatchdogs();
+
+    // Watchdog 1: Detect stalled/suspended AudioBufferSourceNodes so Herba never sticks on "Speaking"
+    this.playbackWatchdogTimer = window.setInterval(() => {
+      if (!this.liveModeActive) return;
+      if (this.outputCtx && this.outputCtx.state === 'suspended' && this.activeSources.length > 0) {
+        void this.outputCtx.resume();
+      }
+      if (this.inputCtx && this.inputCtx.state === 'suspended' && !this.isMicMuted) {
+        void this.inputCtx.resume();
+      }
+      if (
+        this.outputCtx &&
+        this.activeSources.length > 0 &&
+        this.nextStartTime > 0 &&
+        this.outputCtx.currentTime > this.nextStartTime + 0.55
+      ) {
+        // Scheduled audio buffers passed without firing onended — flush cleanly and return to listening
+        this.clearAudioQueue();
+        this.callbacks.onStateChange(this.isMicMuted ? 'muted' : 'listening', 'Live Voice');
+      }
+    }, 1000);
+
+    // Watchdog 2: Application-level ping/pong every 20s to catch half-open/frozen sockets quickly
+    this.wsKeepAliveTimer = window.setInterval(() => {
+      if (!this.liveModeActive || !this.ws || this.ws.readyState !== WebSocket.OPEN) return;
+      try {
+        this.ws.send(JSON.stringify({ type: 'ping' }));
+      } catch {
+        this.handleUnexpectedLiveDrop();
+        return;
+      }
+      if (this.wsPongTimeoutTimer !== null) {
+        clearTimeout(this.wsPongTimeoutTimer);
+      }
+      this.wsPongTimeoutTimer = window.setTimeout(() => {
+        if (this.liveModeActive) {
+          console.warn('[HerbaVoice] Live WebSocket pong timeout — triggering recovery.');
+          this.handleUnexpectedLiveDrop();
+        }
+      }, 7500);
+    }, 20_000);
+  }
+
+  private stopLiveWatchdogs(): void {
+    if (this.playbackWatchdogTimer !== null) {
+      clearInterval(this.playbackWatchdogTimer);
+      this.playbackWatchdogTimer = null;
+    }
+    if (this.wsKeepAliveTimer !== null) {
+      clearInterval(this.wsKeepAliveTimer);
+      this.wsKeepAliveTimer = null;
+    }
+    if (this.wsPongTimeoutTimer !== null) {
+      clearTimeout(this.wsPongTimeoutTimer);
+      this.wsPongTimeoutTimer = null;
+    }
+  }
+
+  private handleUnexpectedLiveDrop(): void {
+    if (this.userInitiatedStop) return;
+    const savedOptions = this.lastStartOptions;
+    this.stopLiveResources();
+
+    if (savedOptions && !this.hasAutoReconnected) {
+      this.hasAutoReconnected = true;
+      const mySeq = ++this.startSeq;
+      this.callbacks.onStateChange('working', 'Reconnecting');
+      this.callbacks.onSessionNotice?.('Voice connection paused — reconnecting automatically...');
+      void this.startGeminiLive(savedOptions, mySeq)
+        .then(() => {
+          if (this.startSeq === mySeq) {
+            this.hasAutoReconnected = false;
+            this.callbacks.onSessionNotice?.('Live voice reconnected.');
+          }
+        })
+        .catch(() => {
+          if (this.startSeq !== mySeq) return;
+          this.stopLiveResources();
+          const fallbackOk = this.startWebSpeechRecognition(savedOptions.speechLanguage);
+          if (fallbackOk) {
+            this.callbacks.onSessionNotice?.(
+              'Switched to browser voice listening after live connection dropped.'
+            );
+          } else {
+            this.callbacks.onError('Voice connection dropped. Tap Start Voice to reconnect.');
+            this.callbacks.onStateChange('idle');
+          }
+        });
+      return;
+    }
+
+    this.callbacks.onError('Voice session disconnected. Tap Start Voice to reconnect.');
+    this.callbacks.onStateChange('idle');
+  }
+
   /** Start Gemini Live real-time voice with automatic Web Speech API fallback */
-  public async startVoice(options: {
-    preferLive: boolean;
-    systemInstruction: string;
-    voiceName: string;
-    speechLanguage?: string;
-    isCustomerIntroMode: boolean;
-  }): Promise<'live' | 'webspeech'> {
-    this.stopAll();
-    this.isMuted = false;
+  public async startVoice(options: VoiceStartOptions): Promise<'live' | 'webspeech' | 'failed'> {
+    const mySeq = ++this.startSeq;
+    this.stopAllInternal(false);
+    this.userInitiatedStop = false;
+    this.hasAutoReconnected = false;
+    this.isMicMuted = false;
+    this.ignoreLiveAudioUntilNextTurn = false;
+    this.lastStartOptions = options;
+
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      this.callbacks.onError(
+        'Microphone access requires HTTPS and browser microphone permission. Please check your browser settings or type below.'
+      );
+      this.callbacks.onStateChange('idle');
+      return 'failed';
+    }
 
     if (options.preferLive) {
       try {
-        await this.startGeminiLive(options);
+        await this.startGeminiLive(options, mySeq);
+        if (this.startSeq !== mySeq) {
+          this.stopLiveResources();
+          return 'failed';
+        }
         return 'live';
       } catch (err) {
-        console.warn('[HerbaVoice] Gemini Live unavailable, falling back to Web Speech:', err);
+        if (this.startSeq !== mySeq) return 'failed';
         this.stopLiveResources();
+        const micInfo = classifyMicError(err);
+        if (micInfo.isMicBlocked) {
+          this.callbacks.onError(micInfo.userMessage);
+          this.callbacks.onStateChange('idle');
+          return 'failed';
+        }
+        console.warn('[HerbaVoice] Gemini Live unavailable, falling back to Web Speech:', err);
       }
     }
 
-    this.startWebSpeechRecognition(options.speechLanguage);
-    return 'webspeech';
+    if (this.startSeq !== mySeq) return 'failed';
+    const started = this.startWebSpeechRecognition(options.speechLanguage);
+    return started ? 'webspeech' : 'failed';
   }
 
-  private async startGeminiLive(options: {
-    systemInstruction: string;
-    voiceName: string;
-    isCustomerIntroMode: boolean;
-  }): Promise<void> {
-    this.callbacks.onStateChange('working', 'Connecting Live');
+  private async startGeminiLive(options: VoiceStartOptions, mySeq: number): Promise<void> {
+    this.callbacks.onStateChange('working', 'Connecting');
     this.unlockAudio();
 
-    const inputCtx = new AudioContext({ sampleRate: 16000 });
-    const outputCtx = new AudioContext({ sampleRate: 24000 });
-    void inputCtx.resume();
-    void outputCtx.resume();
-    this.inputCtx = inputCtx;
-    this.outputCtx = outputCtx;
-
+    // Request microphone access FIRST inside the user click gesture so browser permission prompts fire reliably
     const stream = await navigator.mediaDevices.getUserMedia({
       audio: {
         echoCancellation: true,
@@ -204,11 +450,59 @@ export class HerbaVoiceEngine {
         channelCount: 1,
       },
     });
+
+    if (this.startSeq !== mySeq) {
+      stream.getTracks().forEach((t) => t.stop());
+      throw new Error('Voice start superseded');
+    }
+
     this.micStream = stream;
+    stream.getAudioTracks().forEach((track) => {
+      track.enabled = !this.isMicMuted;
+      track.onended = () => {
+        if (this.liveModeActive && !this.userInitiatedStop) {
+          this.handleUnexpectedLiveDrop();
+        }
+      };
+    });
+
+    const AudioCtxCtor =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+
+    let inputCtx: AudioContext;
+    try {
+      inputCtx = new AudioCtxCtor({ sampleRate: 16000 });
+    } catch {
+      inputCtx = new AudioCtxCtor();
+    }
+
+    let outputCtx: AudioContext;
+    try {
+      outputCtx = new AudioCtxCtor({ sampleRate: 24000 });
+    } catch {
+      outputCtx = new AudioCtxCtor();
+    }
+
+    await Promise.allSettled([inputCtx.resume(), outputCtx.resume()]);
+
+    if (this.startSeq !== mySeq) {
+      void inputCtx.close();
+      void outputCtx.close();
+      throw new Error('Voice start superseded');
+    }
+
+    this.inputCtx = inputCtx;
+    this.outputCtx = outputCtx;
+
+    const outGain = outputCtx.createGain();
+    outGain.gain.value = this.isSpeakerMuted ? 0 : 1;
+    outGain.connect(outputCtx.destination);
+    this.outputGain = outGain;
 
     const outAnalyser = outputCtx.createAnalyser();
     outAnalyser.fftSize = 256;
-    outAnalyser.connect(outputCtx.destination);
+    outAnalyser.connect(outGain);
     this.outputAnalyser = outAnalyser;
 
     const inAnalyser = inputCtx.createAnalyser();
@@ -220,9 +514,31 @@ export class HerbaVoiceEngine {
     this.ws = ws;
 
     await new Promise<void>((resolve, reject) => {
-      const timeout = window.setTimeout(() => reject(new Error('Live connection timeout')), 9000);
+      let settled = false;
+      const finishResolve = () => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timeout);
+        resolve();
+      };
+      const finishReject = (err: Error) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timeout);
+        reject(err);
+      };
+
+      const timeout = window.setTimeout(
+        () => finishReject(new Error('Live connection timeout')),
+        10_000
+      );
 
       ws.onopen = () => {
+        if (this.startSeq !== mySeq) {
+          ws.close();
+          finishReject(new Error('Voice start superseded'));
+          return;
+        }
         ws.send(
           JSON.stringify({
             type: 'init',
@@ -234,87 +550,148 @@ export class HerbaVoiceEngine {
       };
 
       ws.onerror = () => {
-        clearTimeout(timeout);
-        reject(new Error('Live WebSocket error'));
+        finishReject(new Error('Live WebSocket error'));
+      };
+
+      ws.onclose = () => {
+        if (this.ws !== ws) return;
+        if (!this.isLiveConnected) {
+          finishReject(new Error('Live WebSocket closed before ready'));
+        } else if (!this.userInitiatedStop) {
+          this.handleUnexpectedLiveDrop();
+        } else {
+          this.stopLiveResources();
+          this.callbacks.onStateChange('idle');
+        }
       };
 
       ws.onmessage = async (event) => {
-        const msg = JSON.parse(event.data) as {
+        if (this.ws !== ws) return;
+        let msg: {
           type: string;
           data?: string;
           text?: string;
           message?: string;
           functionCalls?: Array<{ id?: string; name: string; args?: Record<string, unknown> }>;
         };
+        try {
+          msg = JSON.parse(event.data);
+        } catch {
+          return;
+        }
+
+        if (msg.type === 'pong') {
+          if (this.wsPongTimeoutTimer !== null) {
+            clearTimeout(this.wsPongTimeoutTimer);
+            this.wsPongTimeoutTimer = null;
+          }
+          return;
+        }
 
         if (msg.type === 'ready') {
-          clearTimeout(timeout);
+          if (this.startSeq !== mySeq) {
+            ws.close();
+            finishReject(new Error('Voice start superseded'));
+            return;
+          }
           this.isLiveConnected = true;
           this.liveModeActive = true;
           this.startMicCapture();
           this.startAnalyserLoop();
-          this.callbacks.onStateChange('listening', 'Gemini Live');
-          resolve();
+          this.startLiveWatchdogs();
+          this.callbacks.onStateChange(this.isMicMuted ? 'muted' : 'listening', 'Live Voice');
+          finishResolve();
           return;
         }
 
         if (msg.type === 'error') {
-          clearTimeout(timeout);
           if (!this.isLiveConnected) {
-            reject(new Error(msg.message || 'Live session error'));
+            finishReject(new Error(msg.message || 'Live session error'));
           } else {
-            this.callbacks.onError(msg.message || 'Gemini Live error');
+            this.callbacks.onError(msg.message || 'Live voice error');
           }
           return;
         }
 
         if (msg.type === 'audio' && msg.data) {
-          this.callbacks.onStateChange('speaking');
-          this.playPcmChunk(msg.data);
+          if (this.ignoreLiveAudioUntilNextTurn) {
+            return;
+          }
+          if (!this.isSpeakerMuted) {
+            if (this.outputGain && this.outputCtx) {
+              this.outputGain.gain.cancelScheduledValues(this.outputCtx.currentTime);
+              this.outputGain.gain.setValueAtTime(1, this.outputCtx.currentTime);
+            }
+            this.callbacks.onStateChange('speaking');
+            this.playPcmChunk(msg.data);
+          }
           return;
         }
 
         if (msg.type === 'input_transcript' && msg.text) {
+          // New user speech unlocks audio for the upcoming Herba response
+          this.ignoreLiveAudioUntilNextTurn = false;
           this.callbacks.onUserTranscript(msg.text);
           return;
         }
 
         if (msg.type === 'output_transcript' && msg.text) {
+          if (this.ignoreLiveAudioUntilNextTurn) return;
           this.outputTranscriptBuffer += msg.text;
           this.callbacks.onAssistantTranscript(this.outputTranscriptBuffer, false);
           return;
         }
 
         if (msg.type === 'turn_complete') {
+          this.ignoreLiveAudioUntilNextTurn = false;
           if (this.outputTranscriptBuffer.trim()) {
             this.callbacks.onAssistantTranscript(this.outputTranscriptBuffer.trim(), true);
             this.outputTranscriptBuffer = '';
           }
           if (this.activeSources.length === 0) {
-            this.callbacks.onStateChange(this.isMuted ? 'muted' : 'listening');
+            this.callbacks.onStateChange(this.isMicMuted ? 'muted' : 'listening', 'Live Voice');
           }
           return;
         }
 
         if (msg.type === 'interrupted') {
+          this.ignoreLiveAudioUntilNextTurn = false;
           this.clearAudioQueue();
           this.outputTranscriptBuffer = '';
-          this.callbacks.onStateChange(this.isMuted ? 'muted' : 'listening');
+          this.callbacks.onStateChange(this.isMicMuted ? 'muted' : 'listening', 'Live Voice');
           return;
         }
 
         if (msg.type === 'tool_call' && msg.functionCalls?.length) {
+          this.ignoreLiveAudioUntilNextTurn = false;
           this.callbacks.onStateChange('working', 'Running action');
-          const responses = await this.callbacks.onLiveToolCall(msg.functionCalls);
-          if (this.ws && this.ws.readyState === WebSocket.OPEN) {
-            this.ws.send(JSON.stringify({ type: 'tool_response', functionResponses: responses }));
+          let responses: Array<{ id?: string; name: string; response: Record<string, unknown> }>;
+          try {
+            responses = await this.callbacks.onLiveToolCall(msg.functionCalls);
+          } catch (err) {
+            const errText = err instanceof Error ? err.message : 'Action failed';
+            responses = msg.functionCalls.map((fc) => ({
+              id: fc.id,
+              name: fc.name,
+              response: { ok: false, error: errText },
+            }));
+          }
+          if (this.ws === ws && ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({ type: 'tool_response', functionResponses: responses }));
+          }
+          if (this.activeSources.length === 0 && this.liveModeActive) {
+            this.callbacks.onStateChange(this.isMicMuted ? 'muted' : 'listening', 'Live Voice');
           }
           return;
         }
 
         if (msg.type === 'closed') {
-          this.stopLiveResources();
-          this.callbacks.onStateChange('idle');
+          if (!this.userInitiatedStop && this.isLiveConnected) {
+            this.handleUnexpectedLiveDrop();
+          } else {
+            this.stopLiveResources();
+            this.callbacks.onStateChange('idle');
+          }
         }
       };
     });
@@ -336,21 +713,26 @@ export class HerbaVoiceEngine {
     silentSink.connect(this.inputCtx.destination);
 
     processor.onaudioprocess = (e) => {
-      if (this.isMuted || !this.ws || this.ws.readyState !== WebSocket.OPEN) return;
+      if (this.isMicMuted || !this.ws || this.ws.readyState !== WebSocket.OPEN) return;
       const float32 = e.inputBuffer.getChannelData(0);
 
-      // While Herba is speaking, suppress mild speaker-echo bleed so Gemini Live doesn't self-interrupt mid-sentence
-      if (this.activeSources.length > 0) {
-        let sumSq = 0;
-        for (let i = 0; i < float32.length; i++) {
-          sumSq += float32[i] * float32[i];
-        }
-        const rms = Math.sqrt(sumSq / float32.length);
-        if (rms < 0.055) return;
+      let sumSq = 0;
+      for (let i = 0; i < float32.length; i++) {
+        sumSq += float32[i] * float32[i];
+      }
+      const rms = Math.sqrt(sumSq / float32.length);
+
+      // Mild echo suppression while Herba is speaking, low enough (0.028) that natural speech easily barges in
+      if (this.activeSources.length > 0 && !this.isSpeakerMuted && rms < 0.028) {
+        return;
       }
 
-      const base64 = float32ToPcm16Base64(float32);
-      this.ws.send(JSON.stringify({ type: 'audio', audio: base64 }));
+      const base64 = float32ToPcm16Base64(float32, this.inputCtx?.sampleRate || 16000);
+      try {
+        this.ws.send(JSON.stringify({ type: 'audio', audio: base64 }));
+      } catch {
+        // socket closed mid-frame
+      }
     };
   }
 
@@ -368,7 +750,7 @@ export class HerbaVoiceEngine {
     src.connect(this.outputAnalyser);
 
     const now = this.outputCtx.currentTime;
-    if (this.nextStartTime < now) this.nextStartTime = now + 0.04;
+    if (this.nextStartTime < now) this.nextStartTime = now + 0.035;
     src.start(this.nextStartTime);
     this.nextStartTime += audioBuf.duration;
 
@@ -376,7 +758,7 @@ export class HerbaVoiceEngine {
     src.onended = () => {
       this.activeSources = this.activeSources.filter((s) => s !== src);
       if (this.activeSources.length === 0 && this.liveModeActive) {
-        this.callbacks.onStateChange(this.isMuted ? 'muted' : 'listening');
+        this.callbacks.onStateChange(this.isMicMuted ? 'muted' : 'listening', 'Live Voice');
       }
     };
   }
@@ -384,6 +766,7 @@ export class HerbaVoiceEngine {
   private clearAudioQueue(): void {
     for (const s of this.activeSources) {
       try {
+        s.onended = null;
         s.stop();
       } catch {
         // ignore already stopped
@@ -393,7 +776,7 @@ export class HerbaVoiceEngine {
     this.nextStartTime = 0;
   }
 
-  private startWebSpeechRecognition(speechLanguage = 'auto'): void {
+  private startWebSpeechRecognition(speechLanguage = 'auto'): boolean {
     const win = window as unknown as {
       SpeechRecognition?: new () => {
         continuous: boolean;
@@ -421,15 +804,28 @@ export class HerbaVoiceEngine {
     if (!SpeechRec) {
       this.callbacks.onError('Speech recognition is not supported in this browser. Type your message below.');
       this.callbacks.onStateChange('idle');
-      return;
+      return false;
     }
 
     const rec = new SpeechRec();
     rec.continuous = true;
     rec.interimResults = false;
     rec.lang = speechLanguage && speechLanguage !== 'auto' ? speechLanguage : 'en-IN';
+
+    let fatalError = false;
+    let rapidRestarts = 0;
+    let lastStartAt = Date.now();
+
+    const FATAL_ERRORS = new Set([
+      'not-allowed',
+      'service-not-allowed',
+      'audio-capture',
+      'language-not-supported',
+    ]);
+
     rec.onresult = (event) => {
-      if (this.isMuted) return;
+      rapidRestarts = 0;
+      if (this.isMicMuted) return;
       const last = event.results[event.results.length - 1];
       if (last && last.isFinal) {
         const transcript = last[0]?.transcript?.trim();
@@ -439,26 +835,76 @@ export class HerbaVoiceEngine {
       }
     };
     rec.onerror = (e) => {
-      if (e.error !== 'no-speech' && e.error !== 'aborted') {
-        this.callbacks.onError(`Voice recognition error: ${e.error}`);
+      if (e.error === 'no-speech' || e.error === 'aborted') return;
+
+      if (FATAL_ERRORS.has(e.error)) {
+        fatalError = true;
+        if (this.recognition === rec) {
+          this.recognition = null;
+        }
+        try {
+          rec.stop();
+        } catch {
+          // ignore
+        }
+        const friendly =
+          e.error === 'not-allowed' || e.error === 'service-not-allowed'
+            ? 'Microphone permission was denied by your browser. Click the lock or microphone icon in the address bar to allow microphone access, then click Start Voice again.'
+            : e.error === 'audio-capture'
+            ? 'No working microphone was found. Check your audio input and click Start Voice again.'
+            : `Voice recognition stopped (${e.error}).`;
+        this.callbacks.onError(friendly);
+        this.callbacks.onStateChange('idle');
+        return;
+      }
+
+      rapidRestarts++;
+      if (rapidRestarts >= 2) {
+        fatalError = true;
+        if (this.recognition === rec) {
+          this.recognition = null;
+        }
+        this.callbacks.onError(`Voice recognition paused (${e.error}). Tap Start Voice to retry.`);
+        this.callbacks.onStateChange('idle');
       }
     };
     rec.onend = () => {
-      if (this.recognition === rec && !this.isMuted && !this.recognitionPausedForTts) {
+      if (fatalError || this.recognition !== rec || this.isMicMuted || this.recognitionPausedForTts) {
+        return;
+      }
+      const elapsed = Date.now() - lastStartAt;
+      if (elapsed < 900) {
+        rapidRestarts++;
+        if (rapidRestarts >= 3) {
+          this.recognition = null;
+          this.callbacks.onStateChange('idle');
+          return;
+        }
+      } else {
+        rapidRestarts = 0;
+      }
+      window.setTimeout(() => {
+        if (fatalError || this.recognition !== rec || this.isMicMuted || this.recognitionPausedForTts) {
+          return;
+        }
+        lastStartAt = Date.now();
         try {
           rec.start();
         } catch {
           // ignore restart collision
         }
-      }
+      }, 250);
     };
     this.recognition = rec;
     try {
       rec.start();
-      this.callbacks.onStateChange('listening', 'Web Speech');
+      this.callbacks.onStateChange('listening', 'Voice Mode');
+      return true;
     } catch {
+      this.recognition = null;
       this.callbacks.onError('Could not start microphone listening.');
       this.callbacks.onStateChange('idle');
+      return false;
     }
   }
 
@@ -468,13 +914,11 @@ export class HerbaVoiceEngine {
     if (!normalized) return [];
     if (normalized.length <= maxChunkChars) return [normalized];
 
-    // Match full sentences ending in ., !, ?, Tamil/Indic danda, or newline
     const rawSentences = normalized.match(/[^.!?\n\u0964]+(?:[.!?\n\u0964]+|$)/g) || [normalized];
     const chunks: string[] = [];
     let current = '';
 
     const pushLongSentence = (sentence: string) => {
-      // Split overly long run-on sentences at comma/semicolon/word boundary rather than slicing mid-word
       let remaining = sentence.trim();
       while (remaining.length > maxChunkChars) {
         const slice = remaining.slice(0, maxChunkChars);
@@ -520,28 +964,39 @@ export class HerbaVoiceEngine {
   private async fetchNeuralTtsAudio(
     chunkText: string,
     voiceName: string,
-    language: string
+    language: string,
+    token: number
   ): Promise<string | null> {
+    const controller = new AbortController();
+    this.activeTtsFetchAbort = controller;
+    const timeoutId = window.setTimeout(() => controller.abort(), HerbaVoiceEngine.TTS_FETCH_TIMEOUT_MS);
+
     try {
       const res = await fetch('/api/herba/tts', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ text: chunkText, voiceName, language }),
+        signal: controller.signal,
       });
-      if (!res.ok) return null;
+      if (this.speakToken !== token || !res.ok) return null;
       const data = (await res.json()) as { audioBase64?: string };
       return data.audioBase64 || null;
     } catch (err) {
-      console.warn('[HerbaVoice] Neural TTS chunk error:', err);
+      if ((err as { name?: string })?.name !== 'AbortError') {
+        console.warn('[HerbaVoice] Neural TTS chunk error:', err);
+      }
       return null;
+    } finally {
+      clearTimeout(timeoutId);
+      if (this.activeTtsFetchAbort === controller) {
+        this.activeTtsFetchAbort = null;
+      }
     }
   }
 
   /**
-   * Speak text seamlessly using pipelined Gemini 3.8 Neural TTS (/api/herba/tts):
-   * - Short replies finish naturally within ~30 seconds.
-   * - Longer explanations finish every sentence cleanly and prefetch the next audio segment
-   *   so Herba continues talking smoothly (1 min+ as needed) until all information is shared.
+   * Speak text seamlessly using pipelined Gemini 3.8 Neural TTS (/api/herba/tts)
+   * with full timeout/cancel watchdogs so playback can never freeze.
    */
   public async speakText(text: string, voiceName = 'Zephyr', language = 'auto'): Promise<void> {
     const cleanSpeech = text
@@ -549,7 +1004,14 @@ export class HerbaVoiceEngine {
       .replace(/[*_~`#]+/g, ' ')
       .replace(/\s+/g, ' ')
       .trim();
-    if (!cleanSpeech || this.isMuted) return;
+    if (!cleanSpeech || this.isSpeakerMuted) return;
+
+    // Prevent overlap with any active Live voice turn
+    if (this.liveModeActive) {
+      this.ignoreLiveAudioUntilNextTurn = true;
+      this.interruptedAt = Date.now();
+    }
+
     this.stopPlaybackOnly();
     const token = ++this.speakToken;
 
@@ -568,12 +1030,16 @@ export class HerbaVoiceEngine {
       if (this.recognitionPausedForTts) {
         this.recognitionPausedForTts = false;
         const activeRec = this.recognition as { start?: () => void } | null;
-        if (activeRec && !this.isMuted) {
-          try {
-            activeRec.start?.();
-          } catch {
-            // ignore restart collision
-          }
+        if (activeRec && !this.isMicMuted) {
+          window.setTimeout(() => {
+            if (!this.recognitionPausedForTts && this.recognition === activeRec && !this.isMicMuted) {
+              try {
+                activeRec.start?.();
+              } catch {
+                // ignore restart collision
+              }
+            }
+          }, 180);
         }
       }
     };
@@ -583,35 +1049,40 @@ export class HerbaVoiceEngine {
       if (chunks.length === 0) return;
 
       let usedNeuralTts = false;
-      // Pipeline prefetch: start synthesizing chunk 0 immediately, then prefetch chunk i+1 while chunk i plays
       let nextAudioPromise: Promise<string | null> | null = this.fetchNeuralTtsAudio(
         chunks[0],
         voiceName,
-        language
+        language,
+        token
       );
 
       for (let i = 0; i < chunks.length; i++) {
-        if (this.speakToken !== token || this.isMuted) return;
+        if (this.speakToken !== token || this.isSpeakerMuted) return;
         this.callbacks.onStateChange('speaking');
 
         const audioBase64 = nextAudioPromise ? await nextAudioPromise : null;
-        if (this.speakToken !== token || this.isMuted) return;
+        if (this.speakToken !== token || this.isSpeakerMuted) return;
 
-        // Immediately begin synthesizing the next audio segment while this one plays
         nextAudioPromise =
           i + 1 < chunks.length
-            ? this.fetchNeuralTtsAudio(chunks[i + 1], voiceName, language)
+            ? this.fetchNeuralTtsAudio(chunks[i + 1], voiceName, language, token)
             : null;
 
         if (audioBase64) {
           usedNeuralTts = true;
           const hasMoreChunks = i + 1 < chunks.length;
-          await this.playWavWithAnalyser(audioBase64, !hasMoreChunks);
+          try {
+            await this.playWavWithAnalyser(audioBase64, !hasMoreChunks, token);
+          } catch {
+            // If WAV decode/playback failed, finish seamlessly via browser synthesis
+            if (this.speakToken === token && !this.isSpeakerMuted) {
+              await this.speakWithBrowserSynthesis(chunks.slice(i).join(' '), language, token);
+            }
+            return;
+          }
         } else if (!usedNeuralTts) {
-          // Neural TTS unavailable on first chunk -> gracefully speak entire message via browser synthesis
           break;
         } else {
-          // If a later chunk failed Neural TTS, finish the remaining sentences via browser synthesis without stopping abruptly
           const remainingText = chunks.slice(i).join(' ');
           await this.speakWithBrowserSynthesis(remainingText, language, token);
           return;
@@ -621,21 +1092,31 @@ export class HerbaVoiceEngine {
       if (usedNeuralTts) {
         if (this.speakToken === token) {
           this.callbacks.onStateChange(
-            this.isVoiceRunning() ? (this.isMuted ? 'muted' : 'listening') : 'idle'
+            this.isVoiceRunning() ? (this.isMicMuted ? 'muted' : 'listening') : 'idle'
           );
         }
         return;
       }
 
-      if (this.speakToken !== token || this.isMuted) return;
-      // Seamless sentence-by-sentence browser synthesis fallback
+      if (this.speakToken !== token || this.isSpeakerMuted) return;
       await this.speakWithBrowserSynthesis(cleanSpeech, language, token);
     } finally {
+      if (this.speakToken === token) {
+        this.callbacks.onStateChange(
+          this.isVoiceRunning() ? (this.isMicMuted ? 'muted' : 'listening') : 'idle'
+        );
+      }
       resumeRecognitionIfNeeded();
     }
   }
 
-  private async playWavWithAnalyser(base64Wav: string, resetStateOnEnd = true): Promise<void> {
+  private async playWavWithAnalyser(
+    base64Wav: string,
+    resetStateOnEnd = true,
+    token = this.speakToken
+  ): Promise<void> {
+    if (this.speakToken !== token || this.isSpeakerMuted) return;
+
     const bin = atob(base64Wav);
     const bytes = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
@@ -657,6 +1138,8 @@ export class HerbaVoiceEngine {
       const analyser = ctx.createAnalyser();
       analyser.fftSize = 256;
       const buffer = await ctx.decodeAudioData(bytes.buffer.slice(0));
+      if (this.speakToken !== token || this.isSpeakerMuted) return;
+
       const src = ctx.createBufferSource();
       src.buffer = buffer;
       src.connect(analyser);
@@ -680,28 +1163,53 @@ export class HerbaVoiceEngine {
       requestAnimationFrame(loop);
 
       await new Promise<void>((resolve) => {
-        src.onended = () => {
+        let done = false;
+        const safetyMs = Math.max(4000, Math.ceil(buffer.duration * 1000) + 2500);
+        const safetyTimer = window.setTimeout(() => finish(), safetyMs);
+
+        const finish = () => {
+          if (done) return;
+          done = true;
+          clearTimeout(safetyTimer);
           stopped = true;
+          src.onended = null;
+          try {
+            src.stop();
+          } catch {
+            // ignore
+          }
           this.activeSources = this.activeSources.filter((s) => s !== src);
           this.audioLevelRef.current = 0;
-          if (resetStateOnEnd) {
+          if (this.cancelCurrentPlayback === finish) {
+            this.cancelCurrentPlayback = null;
+          }
+          if (resetStateOnEnd && this.speakToken === token) {
             this.callbacks.onStateChange(
-              this.isVoiceRunning() ? (this.isMuted ? 'muted' : 'listening') : 'idle'
+              this.isVoiceRunning() ? (this.isMicMuted ? 'muted' : 'listening') : 'idle'
             );
           }
           resolve();
         };
+
+        this.cancelCurrentPlayback = finish;
+        src.onended = finish;
         src.start(0);
       });
       return;
     }
 
-    // Fallback: HTMLAudioElement playback with animated lip-sync envelope if Web AudioContext remained suspended
+    // Fallback: HTMLAudioElement playback with animated lip-sync envelope & guaranteed cancel/watchdog cleanup
     await new Promise<void>((resolve, reject) => {
       const blob = new Blob([bytes], { type: 'audio/wav' });
       const url = URL.createObjectURL(blob);
       const audio = new Audio(url);
       this.activeTtsAudio = audio;
+
+      let done = false;
+      const safetyTimer = window.setTimeout(() => {
+        cleanup();
+        resolve();
+      }, 45_000);
 
       const startTime = performance.now();
       this.synthEnvelopeTimer = window.setInterval(() => {
@@ -714,24 +1222,40 @@ export class HerbaVoiceEngine {
       }, 33);
 
       const cleanup = () => {
+        if (done) return;
+        done = true;
+        clearTimeout(safetyTimer);
         if (this.synthEnvelopeTimer !== null) {
           clearInterval(this.synthEnvelopeTimer);
           this.synthEnvelopeTimer = null;
         }
         this.audioLevelRef.current = 0;
+        audio.onended = null;
+        audio.onerror = null;
+        try {
+          audio.pause();
+        } catch {
+          // ignore
+        }
         if (this.activeTtsAudio === audio) this.activeTtsAudio = null;
+        if (this.cancelCurrentPlayback === cancelAndResolve) {
+          this.cancelCurrentPlayback = null;
+        }
         URL.revokeObjectURL(url);
-        if (resetStateOnEnd) {
+        if (resetStateOnEnd && this.speakToken === token) {
           this.callbacks.onStateChange(
-            this.isVoiceRunning() ? (this.isMuted ? 'muted' : 'listening') : 'idle'
+            this.isVoiceRunning() ? (this.isMicMuted ? 'muted' : 'listening') : 'idle'
           );
         }
       };
 
-      audio.onended = () => {
+      const cancelAndResolve = () => {
         cleanup();
         resolve();
       };
+
+      this.cancelCurrentPlayback = cancelAndResolve;
+      audio.onended = cancelAndResolve;
       audio.onerror = () => {
         cleanup();
         reject(new Error('HTMLAudioElement playback failed'));
@@ -749,12 +1273,14 @@ export class HerbaVoiceEngine {
     token = this.speakToken
   ): Promise<void> {
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
-      this.callbacks.onStateChange('idle');
+      this.callbacks.onStateChange(
+        this.isVoiceRunning() ? (this.isMicMuted ? 'muted' : 'listening') : 'idle'
+      );
       return;
     }
 
     window.speechSynthesis.cancel();
-    const chunks = this.splitIntoSpeechChunks(text, 260);
+    const chunks = this.splitIntoSpeechChunks(text, 240);
     const isTamil = /[\u0B80-\u0BFF]/.test(text) || language === 'ta-IN';
     const targetLang = isTamil ? 'ta-IN' : language !== 'auto' ? language : 'en-IN';
     const voices = window.speechSynthesis.getVoices();
@@ -782,15 +1308,31 @@ export class HerbaVoiceEngine {
     try {
       this.callbacks.onStateChange('speaking');
       for (const chunk of chunks) {
-        if (this.speakToken !== token || this.isMuted) break;
+        if (this.speakToken !== token || this.isSpeakerMuted) break;
         await new Promise<void>((resolve) => {
+          let settled = false;
+          // Chrome/Android speechSynthesis can occasionally drop onend — guard with generous duration timeout
+          const watchdogMs = Math.max(9000, chunk.length * 140);
+          const watchdog = window.setTimeout(() => finish(), watchdogMs);
+
+          const finish = () => {
+            if (settled) return;
+            settled = true;
+            clearTimeout(watchdog);
+            if (this.cancelCurrentPlayback === finish) {
+              this.cancelCurrentPlayback = null;
+            }
+            resolve();
+          };
+
+          this.cancelCurrentPlayback = finish;
           const utter = new SpeechSynthesisUtterance(chunk);
           utter.lang = targetLang;
           if (matchedVoice) utter.voice = matchedVoice;
           utter.rate = isTamil ? 0.96 : 1.02;
           utter.pitch = 1.0;
-          utter.onend = () => resolve();
-          utter.onerror = () => resolve();
+          utter.onend = finish;
+          utter.onerror = finish;
           window.speechSynthesis.speak(utter);
         });
       }
@@ -806,7 +1348,7 @@ export class HerbaVoiceEngine {
       this.audioLevelRef.current = 0;
       if (this.speakToken === token) {
         this.callbacks.onStateChange(
-          this.isVoiceRunning() ? (this.isMuted ? 'muted' : 'listening') : 'idle'
+          this.isVoiceRunning() ? (this.isMicMuted ? 'muted' : 'listening') : 'idle'
         );
       }
     }
@@ -814,9 +1356,22 @@ export class HerbaVoiceEngine {
 
   public stopPlaybackOnly(): void {
     this.speakToken++;
+    if (this.activeTtsFetchAbort) {
+      this.activeTtsFetchAbort.abort();
+      this.activeTtsFetchAbort = null;
+    }
     this.clearAudioQueue();
+    if (this.cancelCurrentPlayback) {
+      const cancel = this.cancelCurrentPlayback;
+      this.cancelCurrentPlayback = null;
+      cancel();
+    }
     if (this.activeTtsAudio) {
-      this.activeTtsAudio.pause();
+      try {
+        this.activeTtsAudio.pause();
+      } catch {
+        // ignore
+      }
       this.activeTtsAudio = null;
     }
     if (this.synthEnvelopeTimer !== null) {
@@ -834,26 +1389,56 @@ export class HerbaVoiceEngine {
   }
 
   public interrupt(): void {
+    if (this.liveModeActive) {
+      this.ignoreLiveAudioUntilNextTurn = true;
+      this.interruptedAt = Date.now();
+      if (this.outputGain && this.outputCtx) {
+        this.outputGain.gain.cancelScheduledValues(this.outputCtx.currentTime);
+        this.outputGain.gain.setValueAtTime(0, this.outputCtx.currentTime);
+      }
+      if (this.ws && this.ws.readyState === WebSocket.OPEN) {
+        try {
+          this.ws.send(JSON.stringify({ type: 'interrupt' }));
+        } catch {
+          // ignore
+        }
+      }
+    }
     this.stopPlaybackOnly();
-    this.outputTranscriptBuffer = '';
+    if (this.outputTranscriptBuffer.trim()) {
+      this.callbacks.onAssistantTranscript(`${this.outputTranscriptBuffer.trim()} —`, true);
+      this.outputTranscriptBuffer = '';
+    }
     if (this.isVoiceRunning()) {
-      this.callbacks.onStateChange(this.isMuted ? 'muted' : 'listening');
+      this.callbacks.onStateChange(
+        this.isMicMuted ? 'muted' : 'listening',
+        this.liveModeActive ? 'Live Voice' : 'Voice Mode'
+      );
     } else {
-      this.callbacks.onStateChange('listening');
+      this.callbacks.onStateChange('idle');
     }
   }
 
   private stopLiveResources(): void {
     this.isLiveConnected = false;
     this.liveModeActive = false;
+    this.ignoreLiveAudioUntilNextTurn = false;
+    this.stopLiveWatchdogs();
     this.stopAnalyserLoop();
     this.clearAudioQueue();
     if (this.processor) {
-      this.processor.disconnect();
+      try {
+        this.processor.disconnect();
+      } catch {
+        // ignore
+      }
       this.processor = null;
     }
     if (this.micStream) {
-      this.micStream.getTracks().forEach((t) => t.stop());
+      this.micStream.getTracks().forEach((t) => {
+        t.onended = null;
+        t.stop();
+      });
       this.micStream = null;
     }
     if (this.inputCtx) {
@@ -864,28 +1449,49 @@ export class HerbaVoiceEngine {
       void this.outputCtx.close();
       this.outputCtx = null;
     }
+    this.outputGain = null;
+    this.outputAnalyser = null;
+    this.inputAnalyser = null;
     if (this.ws) {
+      const sock = this.ws;
+      this.ws = null;
+      sock.onclose = null;
+      sock.onerror = null;
+      sock.onmessage = null;
       try {
-        this.ws.send(JSON.stringify({ type: 'close' }));
-        this.ws.close();
+        if (sock.readyState === WebSocket.OPEN) {
+          sock.send(JSON.stringify({ type: 'close' }));
+        }
+        sock.close();
       } catch {
         // ignore
       }
-      this.ws = null;
+    }
+  }
+
+  private stopAllInternal(emitIdle: boolean): void {
+    this.userInitiatedStop = true;
+    this.stopPlaybackOnly();
+    this.stopLiveResources();
+    if (this.recognition) {
+      const rec = this.recognition as { stop: () => void; onend?: unknown; onerror?: unknown };
+      this.recognition = null;
+      this.recognitionPausedForTts = false;
+      try {
+        rec.onend = null;
+        rec.onerror = null;
+        rec.stop();
+      } catch {
+        // ignore
+      }
+    }
+    if (emitIdle) {
+      this.callbacks.onStateChange('idle');
     }
   }
 
   public stopAll(): void {
-    this.stopPlaybackOnly();
-    this.stopLiveResources();
-    if (this.recognition) {
-      try {
-        (this.recognition as { stop: () => void }).stop();
-      } catch {
-        // ignore
-      }
-      this.recognition = null;
-    }
-    this.callbacks.onStateChange('idle');
+    this.startSeq++;
+    this.stopAllInternal(true);
   }
 }

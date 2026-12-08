@@ -12,6 +12,12 @@ import {
   PanelRight,
   X,
   AlertTriangle,
+  Volume2,
+  VolumeX,
+  RotateCw,
+  Loader2,
+  Square,
+  PhoneOff,
 } from 'lucide-react';
 import type {
   AvatarEmotion,
@@ -43,10 +49,15 @@ interface HomePageProps {
   onConfirmAction: () => void;
   onCancelAction: () => void;
   isVoiceActive: boolean;
+  isVoiceConnecting: boolean;
+  voiceMode: 'off' | 'live' | 'webspeech';
   isMuted: boolean;
+  speakResponses: boolean;
   onSendMessage: (text: string, image?: { base64: string; mimeType: string; preview: string }) => void;
   onToggleVoice: () => void;
+  onReconnectVoice: () => void;
   onToggleMute: () => void;
+  onToggleSpeakResponses: () => void;
   onInterrupt: () => void;
   activeCustomer: Customer | null;
   dashboardSummary: CoachDashboardSummary;
@@ -90,10 +101,15 @@ export const HomePage: React.FC<HomePageProps> = ({
   onConfirmAction,
   onCancelAction,
   isVoiceActive,
+  isVoiceConnecting,
+  voiceMode,
   isMuted,
+  speakResponses,
   onSendMessage,
   onToggleVoice,
+  onReconnectVoice,
   onToggleMute,
+  onToggleSpeakResponses,
   onInterrupt,
   activeCustomer,
   dashboardSummary,
@@ -110,6 +126,7 @@ export const HomePage: React.FC<HomePageProps> = ({
   const [mobileCoachOpen, setMobileCoachOpen] = useState(false);
   const transcriptEndRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const meterBarsRef = useRef<Array<HTMLSpanElement | null>>([]);
 
   useEffect(() => {
     const updateClock = () => {
@@ -158,13 +175,41 @@ export const HomePage: React.FC<HomePageProps> = ({
     setAttachedImg(null);
   };
 
+  useEffect(() => {
+    if (!isVoiceActive) return;
+    let rafId = 0;
+    const weights = [0.55, 0.9, 1.0, 0.82, 0.5];
+    const tick = () => {
+      const lvl = isMuted ? 0 : Math.max(0, Math.min(1, audioLevelRef.current || 0));
+      meterBarsRef.current.forEach((bar, idx) => {
+        if (!bar) return;
+        const h = Math.round(4 + lvl * 14 * weights[idx]);
+        bar.style.height = `${h}px`;
+      });
+      rafId = requestAnimationFrame(tick);
+    };
+    rafId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafId);
+  }, [isVoiceActive, isMuted, audioLevelRef]);
+
   const isIntro = Boolean(handoffDraft?.active);
   const attentionTotal = dashboardSummary.followUpsDueCount + dashboardSummary.needingAttentionCount;
-  const showMobileInterrupt =
-    isVoiceActive ||
+  const isHerbaBusy =
     herbaState === 'speaking' ||
     herbaState === 'thinking' ||
     herbaState === 'working';
+  const canSendInput = Boolean(input.trim() || attachedImg);
+  const voiceStatusLabel = isVoiceConnecting
+    ? 'Connecting voice...'
+    : isMuted
+    ? 'Mic muted'
+    : herbaState === 'speaking'
+    ? 'Herba speaking'
+    : herbaState === 'working' || herbaState === 'thinking'
+    ? statusDetail || 'Working...'
+    : voiceMode === 'live'
+    ? 'Live voice · Listening'
+    : 'Voice mode · Listening';
 
   const renderCoachPanelBody = (closeOnAction: boolean) => {
     const closeIfMobile = () => {
@@ -430,6 +475,8 @@ export const HomePage: React.FC<HomePageProps> = ({
               statusDetail={statusDetail}
               style={avatarStyle}
               emotion={avatarEmotion}
+              micMuted={isMuted}
+              voiceMuted={!speakResponses}
               audioLevelRef={audioLevelRef}
               size={320}
               responsive
@@ -553,7 +600,91 @@ export const HomePage: React.FC<HomePageProps> = ({
             </div>
           )}
 
-          {/* Command Input Bar — Single Clean Row on Mobile & Desktop */}
+          {/* Contextual Live Voice Control Strip — shown only when voice is active or connecting */}
+          {(isVoiceActive || isVoiceConnecting) && (
+            <div className="shrink-0 flex items-center justify-between gap-2 rounded-xl bg-[#0F2A1D] border border-[#6B9071]/45 px-3 py-1.5">
+              <div className="flex items-center gap-2.5 min-w-0">
+                {isVoiceConnecting ? (
+                  <Loader2 className="w-3.5 h-3.5 text-[#E3EED4] animate-spin shrink-0" />
+                ) : (
+                  <div
+                    className="flex items-end gap-[2px] h-[18px] shrink-0"
+                    aria-hidden="true"
+                  >
+                    {[0, 1, 2, 3, 4].map((idx) => (
+                      <span
+                        key={idx}
+                        ref={(el) => {
+                          meterBarsRef.current[idx] = el;
+                        }}
+                        className={`w-[3px] rounded-full transition-[height] duration-75 ${
+                          isMuted
+                            ? 'bg-[#D97757]/60'
+                            : herbaState === 'speaking'
+                            ? 'bg-[#E3EED4]'
+                            : 'bg-[#6B9071]'
+                        }`}
+                        style={{ height: '4px' }}
+                      />
+                    ))}
+                  </div>
+                )}
+                <span className="text-xs font-semibold text-[#E3EED4] truncate">
+                  {voiceStatusLabel}
+                </span>
+              </div>
+
+              {isVoiceActive && (
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={onToggleMute}
+                    aria-label={isMuted ? 'Unmute microphone' : 'Mute microphone'}
+                    title={isMuted ? 'Unmute microphone' : 'Mute microphone (Herba can still speak)'}
+                    className={`h-8 px-2.5 inline-flex items-center justify-center gap-1.5 rounded-lg border text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                      isMuted
+                        ? 'bg-[#D97757]/25 border-[#D97757] text-[#F5F9EF]'
+                        : 'bg-[#223D2B]/80 border-[#AEC3B0]/25 text-[#E3EED4] hover:bg-[#375534]'
+                    }`}
+                  >
+                    {isMuted ? (
+                      <MicOff className="w-3.5 h-3.5" />
+                    ) : (
+                      <Mic className="w-3.5 h-3.5" />
+                    )}
+                    <span className="hidden sm:inline">{isMuted ? 'Unmute' : 'Mute Mic'}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={onInterrupt}
+                    aria-label="Interrupt Herba"
+                    title="Stop Herba speaking immediately and listen"
+                    className={`h-8 px-2.5 inline-flex items-center justify-center gap-1.5 rounded-lg border text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                      isHerbaBusy
+                        ? 'bg-[#D97757]/25 border-[#D97757] text-[#F5F9EF] hover:bg-[#D97757]/40'
+                        : 'bg-[#223D2B]/70 border-[#AEC3B0]/20 text-[#AEC3B0] hover:text-[#E3EED4] hover:bg-[#375534]'
+                    }`}
+                  >
+                    <Hand className="w-3.5 h-3.5" />
+                    <span className="hidden sm:inline">Interrupt</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={onReconnectVoice}
+                    aria-label="Reset voice connection"
+                    title="Refresh voice session if audio stalls"
+                    className="h-8 w-8 inline-flex items-center justify-center rounded-lg border border-[#AEC3B0]/20 bg-[#223D2B]/70 text-[#AEC3B0] hover:text-[#F5F9EF] hover:bg-[#375534] transition-colors cursor-pointer"
+                  >
+                    <RotateCw className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Command Input Bar — Clean, Context-Aware Single Row */}
           <form onSubmit={handleSubmit} className="shrink-0 flex items-center gap-1.5 sm:gap-2">
             <input
               ref={fileInputRef}
@@ -570,7 +701,7 @@ export const HomePage: React.FC<HomePageProps> = ({
               aria-label="Attach image"
             >
               <Paperclip className="w-4 h-4 sm:w-3.5 sm:h-3.5 text-[#AEC3B0]" />
-              <span className="hidden sm:inline">Attach Image</span>
+              <span className="hidden md:inline">Attach Image</span>
             </button>
 
             <input
@@ -579,6 +710,8 @@ export const HomePage: React.FC<HomePageProps> = ({
               placeholder={
                 isIntro
                   ? "Type customer's response..."
+                  : isVoiceActive
+                  ? 'Speak naturally or type to Herba...'
                   : 'Ask Herba by text or voice...'
               }
               className="flex-1 min-w-0 h-10 rounded-xl border border-[#AEC3B0]/25 bg-[#0F2A1D] px-3 sm:px-3.5 text-sm text-[#F5F9EF] placeholder:text-[#AEC3B0]/65 focus:outline-none focus:border-[#E3EED4]"
@@ -586,55 +719,78 @@ export const HomePage: React.FC<HomePageProps> = ({
 
             <div className="flex items-center gap-1.5 shrink-0">
               <button
-                type="submit"
-                aria-label="Send message"
-                className="h-10 w-10 sm:w-auto sm:px-4 inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#E3EED4] text-xs font-bold text-[#0F2A1D] hover:bg-[#F5F9EF] transition-colors whitespace-nowrap cursor-pointer"
+                type="button"
+                onClick={onToggleSpeakResponses}
+                aria-label={speakResponses ? 'Mute Herba speaker replies' : 'Enable Herba speaker replies'}
+                title={speakResponses ? 'Herba voice replies: On (click to silence)' : 'Herba voice replies: Off (click to enable)'}
+                className={`h-10 w-10 inline-flex items-center justify-center rounded-xl border transition-colors cursor-pointer ${
+                  speakResponses
+                    ? 'border-[#AEC3B0]/25 bg-[#223D2B]/80 text-[#E3EED4] hover:bg-[#375534]'
+                    : 'border-[#D97757]/50 bg-[#D97757]/15 text-[#D97757] hover:bg-[#D97757]/25'
+                }`}
               >
-                <Send className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
-                <span className="hidden sm:inline">Send</span>
+                {speakResponses ? (
+                  <Volume2 className="w-4 h-4" />
+                ) : (
+                  <VolumeX className="w-4 h-4" />
+                )}
               </button>
+
+              {isHerbaBusy && !canSendInput ? (
+                <button
+                  type="button"
+                  onClick={onInterrupt}
+                  aria-label="Stop Herba response"
+                  title="Stop current response or playback"
+                  className="h-10 w-10 sm:w-auto sm:px-4 inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#D97757] text-xs font-bold text-white hover:bg-[#c56546] transition-colors whitespace-nowrap cursor-pointer"
+                >
+                  <Square className="w-3.5 h-3.5 fill-current" />
+                  <span className="hidden sm:inline">Stop</span>
+                </button>
+              ) : (
+                <button
+                  type="submit"
+                  disabled={!canSendInput}
+                  aria-label="Send message"
+                  className={`h-10 w-10 sm:w-auto sm:px-4 inline-flex items-center justify-center gap-1.5 rounded-xl text-xs font-bold transition-colors whitespace-nowrap ${
+                    canSendInput
+                      ? 'bg-[#E3EED4] text-[#0F2A1D] hover:bg-[#F5F9EF] cursor-pointer'
+                      : 'bg-[#E3EED4]/45 text-[#0F2A1D]/65 cursor-not-allowed'
+                  }`}
+                >
+                  <Send className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
+                  <span className="hidden sm:inline">Send</span>
+                </button>
+              )}
 
               <button
                 type="button"
                 onClick={onToggleVoice}
-                aria-label={isVoiceActive ? 'Stop voice' : 'Start voice'}
+                aria-label={
+                  isVoiceConnecting
+                    ? 'Cancel voice connection'
+                    : isVoiceActive
+                    ? 'End voice session'
+                    : 'Start voice session'
+                }
                 className={`h-10 w-10 sm:w-auto sm:px-3.5 inline-flex items-center justify-center gap-1.5 rounded-xl text-xs font-bold transition-colors whitespace-nowrap cursor-pointer ${
                   isVoiceActive
                     ? 'bg-[#D97757] text-white hover:bg-[#c56546]'
+                    : isVoiceConnecting
+                    ? 'bg-[#375534] text-[#E3EED4] border border-[#AEC3B0]/35 hover:bg-[#2c472a]'
                     : 'bg-[#6B9071] text-[#0F2A1D] hover:bg-[#AEC3B0]'
                 }`}
               >
-                <Mic className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
-                <span className="hidden sm:inline">{isVoiceActive ? 'Stop Voice' : 'Start Voice'}</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={onToggleMute}
-                aria-label={isMuted ? 'Unmute microphone' : 'Mute microphone'}
-                className={`${
-                  isVoiceActive ? 'inline-flex' : 'hidden sm:inline-flex'
-                } h-10 w-10 sm:w-auto sm:px-3 items-center justify-center gap-1.5 rounded-xl border text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
-                  isMuted
-                    ? 'bg-[#D97757]/25 border-[#D97757] text-[#F5F9EF]'
-                    : 'bg-[#223D2B]/80 border-[#AEC3B0]/25 text-[#E3EED4] hover:bg-[#375534]'
-                }`}
-              >
-                <MicOff className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
-                <span className="hidden sm:inline">{isMuted ? 'Unmute' : 'Mute'}</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={onInterrupt}
-                aria-label="Interrupt Herba"
-                className={`${
-                  showMobileInterrupt ? 'inline-flex' : 'hidden sm:inline-flex'
-                } h-10 w-10 sm:w-auto sm:px-3 items-center justify-center gap-1.5 rounded-xl border border-[#AEC3B0]/25 bg-[#223D2B]/80 text-xs font-semibold text-[#E3EED4] hover:bg-[#375534] transition-colors whitespace-nowrap cursor-pointer`}
-                title="Immediately stop voice playback and reset to listening"
-              >
-                <Hand className="w-4 h-4 sm:w-3.5 sm:h-3.5 text-[#E3EED4]" />
-                <span className="hidden sm:inline">Interrupt</span>
+                {isVoiceConnecting ? (
+                  <Loader2 className="w-4 h-4 sm:w-3.5 sm:h-3.5 animate-spin" />
+                ) : isVoiceActive ? (
+                  <PhoneOff className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
+                ) : (
+                  <Mic className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
+                )}
+                <span className="hidden sm:inline">
+                  {isVoiceConnecting ? 'Connecting...' : isVoiceActive ? 'End Voice' : 'Start Voice'}
+                </span>
               </button>
             </div>
           </form>

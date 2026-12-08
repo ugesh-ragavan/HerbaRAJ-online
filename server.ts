@@ -1104,12 +1104,40 @@ export class ErrorOverlay extends HTMLElement {}
   wss.on('connection', (clientWs: WebSocket) => {
     let liveSession: Awaited<ReturnType<GoogleGenAI['live']['connect']>> | null = null;
     let isClosed = false;
+    let isAlive = true;
+    let suppressModelTurnAudio = false;
 
     const sendJson = (payload: Record<string, unknown>) => {
       if (!isClosed && clientWs.readyState === WebSocket.OPEN) {
-        clientWs.send(JSON.stringify(payload));
+        try {
+          clientWs.send(JSON.stringify(payload));
+        } catch {
+          // ignore broken pipe on closing socket
+        }
       }
     };
+
+    // Keep WebSocket alive across Cloud Run / Render proxies (~60s idle timeout)
+    clientWs.on('pong', () => {
+      isAlive = true;
+    });
+    const heartbeatTimer = setInterval(() => {
+      if (isClosed || clientWs.readyState !== WebSocket.OPEN) return;
+      if (!isAlive) {
+        try {
+          clientWs.terminate();
+        } catch {
+          // ignore
+        }
+        return;
+      }
+      isAlive = false;
+      try {
+        clientWs.ping();
+      } catch {
+        // ignore
+      }
+    }, 25_000);
 
     clientWs.on('message', async (raw) => {
       try {
@@ -1123,10 +1151,25 @@ export class ErrorOverlay extends HTMLElement {}
           functionResponses?: Array<{ id?: string; name: string; response: Record<string, unknown> }>;
         };
 
+        if (msg.type === 'ping') {
+          isAlive = true;
+          sendJson({ type: 'pong' });
+          return;
+        }
+
         if (msg.type === 'init') {
           if (!getApiKey()) {
             sendJson({ type: 'error', message: 'GEMINI_API_KEY is not configured.' });
             return;
+          }
+          suppressModelTurnAudio = false;
+          if (liveSession) {
+            try {
+              liveSession.close();
+            } catch {
+              // ignore
+            }
+            liveSession = null;
           }
           const tools = msg.isCustomerIntroMode ? CUSTOMER_INTRO_TOOLS : HERBA_TOOLS;
           liveSession = await getClients().liveAi.live.connect({
@@ -1152,23 +1195,31 @@ export class ErrorOverlay extends HTMLElement {}
               onmessage: (liveMsg: LiveServerMessage) => {
                 const sc = liveMsg.serverContent;
                 if (sc?.interrupted) {
+                  // Genuine barge-in confirmed by Gemini Live backend
+                  suppressModelTurnAudio = false;
                   sendJson({ type: 'interrupted' });
                 }
                 if (sc?.inputTranscription?.text) {
+                  // Gemini recognized new user speech -> resume forwarding next model response
+                  suppressModelTurnAudio = false;
                   sendJson({ type: 'input_transcript', text: sc.inputTranscription.text });
                 }
-                if (sc?.outputTranscription?.text) {
-                  sendJson({ type: 'output_transcript', text: sc.outputTranscription.text });
-                }
-                for (const part of sc?.modelTurn?.parts ?? []) {
-                  if (part.inlineData?.data) {
-                    sendJson({ type: 'audio', data: part.inlineData.data });
+                if (!suppressModelTurnAudio) {
+                  if (sc?.outputTranscription?.text) {
+                    sendJson({ type: 'output_transcript', text: sc.outputTranscription.text });
+                  }
+                  for (const part of sc?.modelTurn?.parts ?? []) {
+                    if (part.inlineData?.data) {
+                      sendJson({ type: 'audio', data: part.inlineData.data });
+                    }
                   }
                 }
                 if (sc?.turnComplete) {
+                  suppressModelTurnAudio = false;
                   sendJson({ type: 'turn_complete' });
                 }
                 if (liveMsg.toolCall?.functionCalls?.length) {
+                  suppressModelTurnAudio = false;
                   sendJson({ type: 'tool_call', functionCalls: liveMsg.toolCall.functionCalls });
                 }
               },
@@ -1177,6 +1228,7 @@ export class ErrorOverlay extends HTMLElement {}
                 sendJson({ type: 'error', message: errMsg });
               },
               onclose: () => {
+                liveSession = null;
                 sendJson({ type: 'closed' });
               },
             },
@@ -1185,26 +1237,52 @@ export class ErrorOverlay extends HTMLElement {}
         }
 
         if (msg.type === 'audio' && liveSession && msg.audio) {
-          liveSession.sendRealtimeInput({
-            audio: { data: msg.audio, mimeType: 'audio/pcm;rate=16000' },
-          });
+          try {
+            liveSession.sendRealtimeInput({
+              audio: { data: msg.audio, mimeType: 'audio/pcm;rate=16000' },
+            });
+          } catch {
+            liveSession = null;
+            sendJson({ type: 'closed' });
+          }
           return;
         }
 
         if (msg.type === 'text' && liveSession && msg.text) {
-          liveSession.sendRealtimeInput({ text: msg.text });
+          suppressModelTurnAudio = false;
+          try {
+            liveSession.sendRealtimeInput({ text: msg.text });
+          } catch {
+            liveSession = null;
+            sendJson({ type: 'closed' });
+          }
+          return;
+        }
+
+        if (msg.type === 'interrupt') {
+          // Immediately suppress any remaining audio/transcript chunks of the current model turn
+          suppressModelTurnAudio = true;
           return;
         }
 
         if (msg.type === 'tool_response' && liveSession && msg.functionResponses) {
-          liveSession.sendToolResponse({
-            functionResponses: msg.functionResponses,
-          });
+          try {
+            liveSession.sendToolResponse({
+              functionResponses: msg.functionResponses,
+            });
+          } catch {
+            liveSession = null;
+            sendJson({ type: 'closed' });
+          }
           return;
         }
 
         if (msg.type === 'close' && liveSession) {
-          liveSession.close();
+          try {
+            liveSession.close();
+          } catch {
+            // ignore
+          }
           liveSession = null;
         }
       } catch (err: unknown) {
@@ -1215,6 +1293,7 @@ export class ErrorOverlay extends HTMLElement {}
 
     clientWs.on('close', () => {
       isClosed = true;
+      clearInterval(heartbeatTimer);
       try {
         liveSession?.close();
       } catch {
