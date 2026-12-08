@@ -1210,7 +1210,7 @@ export default function App() {
 
   if (!authReady) {
     return (
-      <div className="h-screen w-screen herba-shell-bg flex items-center justify-center text-[#E3EED4]">
+      <div className="h-[100dvh] w-screen herba-shell-bg flex items-center justify-center text-[#E3EED4]">
         <div className="flex items-center gap-3">
           <HerbaBrandMark size={38} />
           <div>
@@ -1238,7 +1238,7 @@ export default function App() {
 
   if (!db || !dashboardSummary) {
     return (
-      <div className="h-screen w-screen herba-shell-bg flex items-center justify-center p-6 text-[#E3EED4]">
+      <div className="h-[100dvh] w-screen herba-shell-bg flex items-center justify-center p-6 text-[#E3EED4]">
         <div className="max-w-md w-full rounded-2xl bg-[#122D20]/90 border border-[#AEC3B0]/22 p-6 space-y-4">
           <div className="flex items-center gap-3">
             <HerbaBrandMark size={38} />
@@ -1310,7 +1310,7 @@ export default function App() {
   const categories = getCatalogCategories(allProducts);
 
   return (
-    <div className="h-screen w-screen herba-shell-bg p-2.5 sm:p-3.5 flex flex-col md:flex-row gap-3 overflow-hidden">
+    <div className="h-[100dvh] w-screen herba-shell-bg p-2 sm:p-3.5 flex flex-col md:flex-row gap-2 sm:gap-3 overflow-hidden">
       {/* Left Navigation Rail (Desktop) */}
       <aside className="hidden md:flex herba-nav-rail w-[224px] shrink-0 rounded-[18px] border border-[#AEC3B0]/18 p-3.5 flex-col justify-between">
         <div className="space-y-4">
@@ -1394,7 +1394,7 @@ export default function App() {
       </aside>
 
       {/* Main Content Stage */}
-      <main className="flex-1 min-w-0 min-h-0 flex flex-col pb-[60px] md:pb-0">
+      <main className="flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden pb-[58px] md:pb-0">
         {activePage === 'home' && (
           <HomePage
             coachName={db.coach.name}
@@ -1405,9 +1405,6 @@ export default function App() {
             avatarStyle={db.settings.avatarStyle}
             voiceName={db.settings.voiceName}
             speechLanguage={db.settings.speechLanguage || 'auto'}
-            onChangeAvatarStyle={(style: AvatarStyle) =>
-              handleApplySettings({ ...db.settings, avatarStyle: style })
-            }
             avatarEmotion={avatarEmotion}
             audioLevelRef={voiceRef.current?.audioLevelRef || fallbackAudioLevelRef}
             transcript={transcript}
@@ -1747,7 +1744,7 @@ export default function App() {
       {/* Responsive Mobile Bottom Navigation Bar */}
       <nav
         aria-label="Mobile navigation"
-        className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-[#0F2A1D]/95 backdrop-blur border-t border-[#AEC3B0]/20 px-1.5 py-1.5 flex items-center justify-around overflow-x-auto"
+        className="md:hidden fixed bottom-0 left-0 right-0 z-40 h-[56px] bg-[#0F2A1D]/95 backdrop-blur border-t border-[#AEC3B0]/20 px-1.5 py-1 flex items-center justify-around overflow-x-auto no-scrollbar"
       >
         {NAV_ITEMS.map((item) => {
           const Icon = item.icon;
@@ -1759,7 +1756,7 @@ export default function App() {
               type="button"
               disabled={locked}
               onClick={() => setActivePage(item.id)}
-              className={`flex flex-col items-center justify-center px-2 py-1 rounded-lg min-w-[46px] text-[10px] font-semibold transition-colors ${
+              className={`flex flex-col items-center justify-center px-2 py-1 rounded-lg min-w-[44px] h-[44px] text-[10px] font-semibold transition-colors shrink-0 ${
                 active
                   ? 'text-[#E3EED4] bg-[#375534]'
                   : locked

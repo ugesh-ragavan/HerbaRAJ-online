@@ -23,6 +23,7 @@
   body,
   #root {
     height: 100%;
+    overscroll-behavior: none;
     font-family: var(--font-sans);
   }
 
@@ -84,4 +85,12 @@
 
 ::-webkit-scrollbar-thumb:hover {
   background: rgba(107, 144, 113, 0.6);
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
 }

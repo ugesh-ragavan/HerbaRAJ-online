@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import type { AvatarEmotion, AvatarStyle, HerbaState } from '../types';
 
 const PALETTE = {
@@ -167,6 +167,7 @@ export interface HerbaAvatarProps {
   emotion?: AvatarEmotion;
   audioLevelRef?: React.MutableRefObject<number>;
   size?: number;
+  responsive?: boolean;
   className?: string;
 }
 
@@ -191,11 +192,43 @@ export const HerbaAvatar: React.FC<HerbaAvatarProps> = ({
   emotion = 'neutral',
   audioLevelRef,
   size = 300,
+  responsive = false,
   className = '',
 }) => {
+  const containerRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const initialSize = responsive ? Math.min(size, 180) : size;
+  const [fittedSize, setFittedSize] = useState<number>(initialSize);
+  const renderSizeRef = useRef<number>(initialSize);
   const propsRef = useRef({ state, statusDetail, style, emotion });
   propsRef.current = { state, statusDetail, style, emotion };
+
+  useEffect(() => {
+    if (!responsive) {
+      renderSizeRef.current = size;
+      setFittedSize(size);
+      return;
+    }
+    const el = containerRef.current;
+    if (!el) return;
+    const compute = () => {
+      const rect = el.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+      const badgeBand = 32;
+      const next = Math.max(
+        112,
+        Math.min(size, Math.floor(Math.min(rect.width, rect.height - badgeBand)))
+      );
+      if (next !== renderSizeRef.current) {
+        renderSizeRef.current = next;
+        setFittedSize(next);
+      }
+    };
+    compute();
+    const ro = new ResizeObserver(compute);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [responsive, size]);
 
   const simRef = useRef<SimState>({
     t: 0,
@@ -1092,10 +1125,12 @@ export const HerbaAvatar: React.FC<HerbaAvatarProps> = ({
         sim.bob = Math.sin(sim.t * bobSpd) * bobAmp;
       }
 
-      // High-DPI canvas sizing
+      // High-DPI canvas sizing (tracks responsive container size seamlessly)
+      const activeSize = renderSizeRef.current;
+      const badgeBand = 32;
       const dpr = window.devicePixelRatio || 1;
-      const cssW = size;
-      const cssH = size + 36;
+      const cssW = activeSize;
+      const cssH = activeSize + badgeBand;
       if (canvas.width !== Math.round(cssW * dpr) || canvas.height !== Math.round(cssH * dpr)) {
         canvas.width = Math.round(cssW * dpr);
         canvas.height = Math.round(cssH * dpr);
@@ -1105,9 +1140,9 @@ export const HerbaAvatar: React.FC<HerbaAvatarProps> = ({
       ctx.scale(dpr, dpr);
       ctx.clearRect(0, 0, cssW, cssH);
 
-      const r = Math.min(cssW, cssH - 36) * 0.35;
+      const r = Math.min(cssW, cssH - badgeBand) * 0.37;
       const cx = cssW / 2;
-      const cy = (cssH - 36) / 2;
+      const cy = (cssH - badgeBand) / 2;
 
       // 1. Radial green-cream aura halo expanding with audio
       const haloR = r * (1.45 + 0.14 * sim.glow);
@@ -1201,13 +1236,14 @@ export const HerbaAvatar: React.FC<HerbaAvatarProps> = ({
 
       // 4. Status badge pill centered below avatar
       const badgeText = detail ? `${meta.label} · ${detail.slice(0, 26)}` : meta.label;
-      ctx.font = '700 11px "Plus Jakarta Sans", system-ui, sans-serif';
+      const badgeFontSize = activeSize < 175 ? 10 : 11;
+      ctx.font = `700 ${badgeFontSize}px "Plus Jakarta Sans", system-ui, sans-serif`;
       const tw = ctx.measureText(badgeText).width;
-      const pw = tw + 30;
-      const ph = 24;
+      const pw = Math.min(cssW - 6, tw + 28);
+      const ph = 22;
       const px = cx - pw / 2;
-      const py = cssH - 29;
-      drawRoundedRectPath(ctx, px, py, pw, ph, 12);
+      const py = cssH - 26;
+      drawRoundedRectPath(ctx, px, py, pw, ph, 11);
       ctx.fillStyle = PALETTE.DARK_SHELL;
       ctx.fill();
       ctx.strokeStyle = hexToRgba(meta.pri, 0.78);
@@ -1225,12 +1261,28 @@ export const HerbaAvatar: React.FC<HerbaAvatarProps> = ({
 
     rafId = requestAnimationFrame(render);
     return () => cancelAnimationFrame(rafId);
-  }, [size, audioLevelRef]);
+  }, [audioLevelRef]);
+
+  if (responsive) {
+    return (
+      <div
+        ref={containerRef}
+        className={`w-full h-full min-h-0 min-w-0 flex items-center justify-center overflow-hidden ${className}`}
+      >
+        <canvas
+          ref={canvasRef}
+          style={{ width: fittedSize, height: fittedSize + 32 }}
+          className="block select-none shrink-0"
+          aria-label={`Herba assistant avatar, status ${state}`}
+        />
+      </div>
+    );
+  }
 
   return (
     <canvas
       ref={canvasRef}
-      style={{ width: size, height: size + 36 }}
+      style={{ width: size, height: size + 32 }}
       className={`block select-none ${className}`}
       aria-label={`Herba assistant avatar, status ${state}`}
     />

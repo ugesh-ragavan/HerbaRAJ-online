@@ -9,6 +9,7 @@ import {
   UserPlus,
   UserCheck,
   SlidersHorizontal,
+  PanelRight,
   X,
   AlertTriangle,
 } from 'lucide-react';
@@ -34,7 +35,6 @@ interface HomePageProps {
   avatarStyle: AvatarStyle;
   voiceName: string;
   speechLanguage: string;
-  onChangeAvatarStyle: (style: AvatarStyle) => void;
   avatarEmotion: AvatarEmotion;
   audioLevelRef: React.MutableRefObject<number>;
   transcript: TranscriptEntry[];
@@ -82,7 +82,6 @@ export const HomePage: React.FC<HomePageProps> = ({
   avatarStyle,
   voiceName,
   speechLanguage,
-  onChangeAvatarStyle,
   avatarEmotion,
   audioLevelRef,
   transcript,
@@ -107,6 +106,7 @@ export const HomePage: React.FC<HomePageProps> = ({
   const [input, setInput] = useState('');
   const [attachedImg, setAttachedImg] = useState<{ base64: string; mimeType: string; preview: string } | null>(null);
   const [nowText, setNowText] = useState('');
+  const [mobileCoachOpen, setMobileCoachOpen] = useState(false);
   const transcriptEndRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -158,246 +158,36 @@ export const HomePage: React.FC<HomePageProps> = ({
   };
 
   const isIntro = Boolean(handoffDraft?.active);
+  const attentionTotal = dashboardSummary.followUpsDueCount + dashboardSummary.needingAttentionCount;
+  const showMobileInterrupt =
+    isVoiceActive ||
+    herbaState === 'speaking' ||
+    herbaState === 'thinking' ||
+    herbaState === 'working';
 
-  return (
-    <div className="flex flex-col lg:flex-row gap-3.5 h-full min-h-0">
-      {/* Center Column: Hero Mascot Stage + Transcript & Command Bar */}
-      <div className="flex-1 flex flex-col gap-3.5 min-w-0 min-h-0">
-        {/* Hero Stage */}
-        <section className="herba-hero-shell relative rounded-[20px] border border-[#AEC3B0]/30 px-6 pt-5 pb-4 flex flex-col items-center justify-between min-h-[340px] lg:flex-[1.15]">
-          <div className="w-full flex items-start justify-between gap-4">
-            <div>
-              <h1 className="text-2xl sm:text-[28px] font-extrabold tracking-tight text-[#F5F9EF] leading-tight">
-                {isIntro ? `Welcome! Meeting with ${coachName}.` : `${getGreeting()}, ${coachName}.`}
-              </h1>
-              <p className="text-sm text-[#AEC3B0] mt-1">
-                {isIntro
-                  ? 'Privacy Shield Active — only this onboarding conversation is visible.'
-                  : 'Ready to move your customers forward?'}
-              </p>
-            </div>
-            <div className="shrink-0 flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => onNavigate('settings')}
-                className="hidden sm:inline-flex items-center gap-1.5 rounded-xl bg-[#0F2A1D]/65 border border-[#AEC3B0]/25 px-3 py-1.5 text-xs font-semibold text-[#AEC3B0] hover:text-[#F5F9EF] hover:border-[#AEC3B0]/50 transition-colors cursor-pointer"
-                title="Change Herba voice & speech language in Settings"
-              >
-                <span>Voice: {voiceName}</span>
-                {speechLanguage && speechLanguage !== 'auto' && (
-                  <span className="text-[#E3EED4]">· {speechLanguage === 'ta-IN' ? 'தமிழ்' : speechLanguage}</span>
-                )}
-              </button>
-              <select
-                aria-label="Avatar style"
-                value={avatarStyle}
-                onChange={(e) => onChangeAvatarStyle(e.target.value as AvatarStyle)}
-                className="rounded-xl bg-[#0F2A1D]/75 border border-[#AEC3B0]/30 px-3 py-1.5 text-xs font-semibold text-[#E3EED4] focus:outline-none focus:border-[#E3EED4] cursor-pointer"
-              >
-                <option value="minimal_boy">Minimal Boy</option>
-                <option value="handsome_boy">Handsome Boy</option>
-                <option value="cute_robot">Cute Robot</option>
-                <option value="holo_blob">Holo Blob</option>
-              </select>
-            </div>
-          </div>
+  const renderCoachPanelBody = (closeOnAction: boolean) => {
+    const closeIfMobile = () => {
+      if (closeOnAction) setMobileCoachOpen(false);
+    };
 
-          <div className="my-1 flex items-center justify-center">
-            <HerbaAvatar
-              state={herbaState}
-              statusDetail={statusDetail}
-              style={avatarStyle}
-              emotion={avatarEmotion}
-              audioLevelRef={audioLevelRef}
-              size={255}
-            />
-          </div>
-        </section>
-
-        {/* Bottom Command & Transcript Panel */}
-        <section className="herba-command-bar rounded-[18px] border border-[#AEC3B0]/25 p-3.5 flex flex-col gap-3 flex-1 min-h-[245px]">
-          {/* Scrolling Transcript */}
-          <div className="flex-1 overflow-y-auto rounded-xl bg-[#0F2A1D] border border-[#AEC3B0]/20 px-4 py-3 space-y-2.5 min-h-[115px] max-h-[220px]">
-            {transcript.map((entry) => (
-              <div key={entry.id} className="text-sm leading-relaxed">
-                {entry.role === 'herba' ? (
-                  <div className="text-[#F5F9EF]">
-                    <span className="font-bold text-[#E3EED4]">Herba: </span>
-                    <span className="whitespace-pre-wrap">{entry.text}</span>
-                    {entry.toolsUsed && entry.toolsUsed.length > 0 && (
-                      <div className="mt-1 text-[11px] text-[#AEC3B0]">
-                        Actions executed: {entry.toolsUsed.join(' · ')}
-                      </div>
-                    )}
-                  </div>
-                ) : entry.role === 'user' ? (
-                  <div className="text-[#AEC3B0]">
-                    <span className="font-bold text-[#F5F9EF]">{isIntro ? 'Customer' : coachName}: </span>
-                    <span>{entry.text}</span>
-                    {entry.imagePreview && (
-                      <img
-                        src={entry.imagePreview}
-                        alt="Attached scale screenshot"
-                        className="mt-1.5 h-16 w-auto rounded-lg border border-[#AEC3B0]/30 object-cover"
-                      />
-                    )}
-                  </div>
-                ) : (
-                  <div className="text-xs text-[#AEC3B0] italic">{entry.text}</div>
-                )}
-              </div>
-            ))}
-
-            {pendingConfirmation && (
-              <div className="rounded-xl border border-[#D97757] bg-[#D97757]/15 p-3 flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2 text-xs text-[#F5F9EF]">
-                  <AlertTriangle className="w-4 h-4 text-[#D97757] shrink-0" />
-                  <span>{pendingConfirmation.message}</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={onCancelAction}
-                    className="px-3 py-1.5 rounded-lg bg-[#0F2A1D] border border-[#AEC3B0]/30 text-xs font-semibold text-[#AEC3B0] hover:text-white cursor-pointer"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="button"
-                    onClick={onConfirmAction}
-                    className="px-3 py-1.5 rounded-lg bg-[#D97757] text-xs font-bold text-white hover:bg-[#c36446] cursor-pointer"
-                  >
-                    Confirm Delete
-                  </button>
-                </div>
-              </div>
-            )}
-            <div ref={transcriptEndRef} />
-          </div>
-
-          {/* Quick-Action Chips */}
-          {!isIntro && (
-            <div className="flex items-center gap-2 overflow-x-auto pb-0.5">
-              {QUICK_CHIPS.map((chip) => (
-                <button
-                  key={chip.label}
-                  type="button"
-                  onClick={() => onSendMessage(chip.prompt)}
-                  className="rounded-full border border-[#AEC3B0]/25 bg-[#223D2B]/70 px-3.5 py-1.5 text-xs font-medium text-[#E3EED4] hover:bg-[#375534] hover:border-[#E3EED4]/50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                >
-                  {chip.label}
-                </button>
-              ))}
-            </div>
-          )}
-
-          {/* Attached Image Preview */}
-          {attachedImg && (
-            <div className="flex items-center gap-2.5 rounded-xl bg-[#0F2A1D] border border-[#6B9071] px-3 py-1.5">
-              <img
-                src={attachedImg.preview}
-                alt="Scale screenshot preview"
-                className="h-9 w-9 rounded-lg object-cover border border-[#AEC3B0]/30"
-              />
-              <span className="text-xs text-[#E3EED4] flex-1 truncate">
-                Scale screenshot attached — Gemini Vision will extract metrics on send
-              </span>
-              <button
-                type="button"
-                onClick={() => setAttachedImg(null)}
-                className="p-1 text-[#AEC3B0] hover:text-white cursor-pointer"
-                aria-label="Remove attached image"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          )}
-
-          {/* Command Input Bar */}
-          <form onSubmit={handleSubmit} className="flex flex-wrap sm:flex-nowrap items-center gap-2">
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept="image/*"
-              onChange={handleFileChange}
-              className="hidden"
-            />
-            <button
-              type="button"
-              onClick={() => fileInputRef.current?.click()}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[#AEC3B0]/25 bg-[#0F2A1D]/80 px-3 py-2.5 text-xs font-semibold text-[#E3EED4] hover:bg-[#223D2B] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-              title="Attach body-composition scale screenshot for Vision extraction"
-            >
-              <Paperclip className="w-3.5 h-3.5 text-[#AEC3B0]" />
-              Attach Image
-            </button>
-
-            <input
-              value={input}
-              onChange={(e) => setInput(e.target.value)}
-              placeholder={
-                isIntro
-                  ? "Type the customer's response or speak via Start Voice..."
-                  : "Ask Herba by text or voice — e.g. 'Prepare Ravi's update for today'..."
-              }
-              className="flex-1 min-w-[180px] rounded-xl border border-[#AEC3B0]/25 bg-[#0F2A1D] px-3.5 py-2.5 text-sm text-[#F5F9EF] placeholder:text-[#AEC3B0]/65 focus:outline-none focus:border-[#E3EED4]"
-            />
-
-            <div className="flex items-center gap-1.5 shrink-0">
-              <button
-                type="submit"
-                className="inline-flex items-center gap-1.5 rounded-xl bg-[#E3EED4] px-4 py-2.5 text-xs font-bold text-[#0F2A1D] hover:bg-[#F5F9EF] transition-colors whitespace-nowrap cursor-pointer"
-              >
-                <Send className="w-3.5 h-3.5" />
-                Send
-              </button>
-
-              <button
-                type="button"
-                onClick={onToggleVoice}
-                className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2.5 text-xs font-bold transition-colors whitespace-nowrap cursor-pointer ${
-                  isVoiceActive
-                    ? 'bg-[#D97757] text-white hover:bg-[#c56546]'
-                    : 'bg-[#6B9071] text-[#0F2A1D] hover:bg-[#AEC3B0]'
-                }`}
-              >
-                <Mic className="w-3.5 h-3.5" />
-                {isVoiceActive ? 'Stop Voice' : 'Start Voice'}
-              </button>
-
-              <button
-                type="button"
-                onClick={onToggleMute}
-                className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2.5 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
-                  isMuted
-                    ? 'bg-[#D97757]/25 border-[#D97757] text-[#F5F9EF]'
-                    : 'bg-[#223D2B]/80 border-[#AEC3B0]/25 text-[#E3EED4] hover:bg-[#375534]'
-                }`}
-              >
-                <MicOff className="w-3.5 h-3.5" />
-                {isMuted ? 'Unmute' : 'Mute'}
-              </button>
-
-              <button
-                type="button"
-                onClick={onInterrupt}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-[#AEC3B0]/25 bg-[#223D2B]/80 px-3 py-2.5 text-xs font-semibold text-[#E3EED4] hover:bg-[#375534] transition-colors whitespace-nowrap cursor-pointer"
-                title="Immediately stop voice playback and reset to listening"
-              >
-                <Hand className="w-3.5 h-3.5 text-[#E3EED4]" />
-                Interrupt
-              </button>
-            </div>
-          </form>
-        </section>
-      </div>
-
-      {/* Right Coach Drawer */}
-      <aside className="herba-coach-panel w-full lg:w-[274px] shrink-0 rounded-[18px] border border-[#E3EED4]/18 p-4 flex flex-col justify-between gap-4">
+    return (
+      <>
         <div className="space-y-3.5">
-          <div>
-            <div className="text-base font-extrabold text-[#F5F9EF]">{coachName}</div>
-            <div className="text-xs text-[#AEC3B0] mt-0.5 tabular-nums">{nowText}</div>
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <div className="text-base font-extrabold text-[#F5F9EF]">{coachName}</div>
+              <div className="text-xs text-[#AEC3B0] mt-0.5 tabular-nums">{nowText}</div>
+            </div>
+            {closeOnAction && (
+              <button
+                type="button"
+                onClick={() => setMobileCoachOpen(false)}
+                aria-label="Close coach panel"
+                className="h-9 w-9 inline-flex items-center justify-center rounded-xl bg-[#0F2A1D]/70 border border-[#AEC3B0]/25 text-[#E3EED4] cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            )}
           </div>
 
           {!isIntro ? (
@@ -428,14 +218,17 @@ export const HomePage: React.FC<HomePageProps> = ({
                 </button>
               </div>
 
-              {/* 4 Status Cards matching Screenshot 1 */}
+              {/* 4 Status Cards */}
               <div className="space-y-2">
                 <div className="rounded-xl bg-[#0F2A1D]/85 border border-[#AEC3B0]/20 px-3.5 py-2.5 text-xs font-semibold text-[#E3EED4]">
                   Herba {herbaState === 'idle' ? 'Ready' : herbaState.replace('_', ' ')}
                 </div>
                 <button
                   type="button"
-                  onClick={() => onNavigate('body-comp')}
+                  onClick={() => {
+                    closeIfMobile();
+                    onNavigate('body-comp');
+                  }}
                   className="w-full text-left rounded-xl bg-[#0F2A1D]/85 border border-[#AEC3B0]/20 px-3.5 py-2.5 text-xs text-[#E3EED4] hover:border-[#E3EED4]/50 transition-colors cursor-pointer"
                 >
                   Active Customer:{' '}
@@ -443,7 +236,10 @@ export const HomePage: React.FC<HomePageProps> = ({
                 </button>
                 <button
                   type="button"
-                  onClick={() => onNavigate('followups')}
+                  onClick={() => {
+                    closeIfMobile();
+                    onNavigate('followups');
+                  }}
                   className="w-full text-left rounded-xl bg-[#0F2A1D]/85 border border-[#AEC3B0]/20 px-3.5 py-2.5 text-xs text-[#E3EED4] hover:border-[#E3EED4]/50 transition-colors tabular-nums cursor-pointer"
                 >
                   Follow-ups due today:{' '}
@@ -451,7 +247,10 @@ export const HomePage: React.FC<HomePageProps> = ({
                 </button>
                 <button
                   type="button"
-                  onClick={() => onNavigate('insights')}
+                  onClick={() => {
+                    closeIfMobile();
+                    onNavigate('insights');
+                  }}
                   className="w-full text-left rounded-xl bg-[#0F2A1D]/85 border border-[#AEC3B0]/20 px-3.5 py-2.5 text-xs text-[#E3EED4] hover:border-[#E3EED4]/50 transition-colors tabular-nums cursor-pointer"
                 >
                   Needing attention:{' '}
@@ -463,7 +262,10 @@ export const HomePage: React.FC<HomePageProps> = ({
               <div className="grid grid-cols-2 gap-2 pt-1">
                 <button
                   type="button"
-                  onClick={onStartIntroMode}
+                  onClick={() => {
+                    closeIfMobile();
+                    onStartIntroMode();
+                  }}
                   className="inline-flex items-center justify-center gap-1 rounded-xl border border-[#AEC3B0]/30 bg-[#223D2B]/70 px-2.5 py-2 text-[11px] font-semibold text-[#E3EED4] hover:bg-[#375534] transition-colors whitespace-nowrap cursor-pointer"
                   title="Enter privacy-locked Customer Introduction Mode"
                 >
@@ -472,13 +274,14 @@ export const HomePage: React.FC<HomePageProps> = ({
                 </button>
                 <button
                   type="button"
-                  onClick={() =>
+                  onClick={() => {
+                    closeIfMobile();
                     onSendMessage(
                       activeCustomer
                         ? `Give me a concise coaching history and follow-up plan for ${activeCustomer.name}.`
                         : 'List my customers so we can pick one for a follow-up.'
-                    )
-                  }
+                    );
+                  }}
                   className="inline-flex items-center justify-center gap-1 rounded-xl border border-[#AEC3B0]/30 bg-[#223D2B]/70 px-2.5 py-2 text-[11px] font-semibold text-[#E3EED4] hover:bg-[#375534] transition-colors whitespace-nowrap cursor-pointer"
                 >
                   <UserCheck className="w-3.5 h-3.5 shrink-0" />
@@ -520,14 +323,20 @@ export const HomePage: React.FC<HomePageProps> = ({
 
               <button
                 type="button"
-                onClick={onOpenHandoffReview}
+                onClick={() => {
+                  closeIfMobile();
+                  onOpenHandoffReview();
+                }}
                 className="w-full rounded-xl herba-gradient-btn py-2.5 text-xs font-bold text-[#0F2A1D] hover:opacity-95 transition-opacity cursor-pointer"
               >
                 Review & Save Profile
               </button>
               <button
                 type="button"
-                onClick={onCancelIntroMode}
+                onClick={() => {
+                  closeIfMobile();
+                  onCancelIntroMode();
+                }}
                 className="w-full rounded-xl border border-[#AEC3B0]/30 bg-[#0F2A1D]/60 py-2 text-xs font-semibold text-[#AEC3B0] hover:text-white cursor-pointer"
               >
                 Exit Intro Mode
@@ -538,17 +347,23 @@ export const HomePage: React.FC<HomePageProps> = ({
 
         {/* Bottom Drawer Actions */}
         {!isIntro && (
-          <div className="space-y-2 pt-2 border-t border-[#AEC3B0]/15">
+          <div className="space-y-2 pt-3 border-t border-[#AEC3B0]/15 mt-3">
             <button
               type="button"
-              onClick={onOpenAddCustomer}
+              onClick={() => {
+                closeIfMobile();
+                onOpenAddCustomer();
+              }}
               className="w-full rounded-xl bg-[#E3EED4] py-2.5 text-xs font-extrabold text-[#0F2A1D] hover:bg-[#F5F9EF] transition-colors cursor-pointer"
             >
               + Add Customer
             </button>
             <button
               type="button"
-              onClick={() => onNavigate('settings')}
+              onClick={() => {
+                closeIfMobile();
+                onNavigate('settings');
+              }}
               className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#AEC3B0]/25 bg-[#0F2A1D]/70 py-2.5 text-xs font-semibold text-[#E3EED4] hover:bg-[#223D2B] transition-colors cursor-pointer"
             >
               <SlidersHorizontal className="w-3.5 h-3.5" />
@@ -556,7 +371,298 @@ export const HomePage: React.FC<HomePageProps> = ({
             </button>
           </div>
         )}
+      </>
+    );
+  };
+
+  return (
+    <div className="flex flex-col lg:flex-row gap-2 lg:gap-3.5 h-full min-h-0 overflow-hidden">
+      {/* Center Column: Hero Mascot Stage (50% mobile) + Transcript & Command Bar (50% mobile) */}
+      <div className="flex-1 flex flex-col gap-2 lg:gap-3.5 min-w-0 min-h-0 h-full overflow-hidden">
+        {/* Hero Stage — ~50% of mobile viewport, zero overflow/hanging */}
+        <section className="herba-hero-shell relative rounded-[20px] border border-[#AEC3B0]/30 px-3.5 pt-2.5 pb-1.5 sm:px-6 sm:pt-5 sm:pb-4 flex flex-col items-center justify-between h-[52%] shrink-0 overflow-hidden lg:h-auto lg:min-h-[340px] lg:flex-[1.15]">
+          <div className="w-full flex items-center sm:items-start justify-between gap-2 sm:gap-4 shrink-0">
+            <div className="min-w-0 flex-1">
+              <h1 className="text-[17px] sm:text-[28px] font-extrabold tracking-tight text-[#F5F9EF] leading-tight truncate">
+                {isIntro ? `Meeting with ${coachName}` : `${getGreeting()}, ${coachName}.`}
+              </h1>
+              <p
+                className={`text-xs sm:text-sm text-[#AEC3B0] mt-0.5 truncate ${
+                  isIntro ? 'block' : 'hidden sm:block'
+                }`}
+              >
+                {isIntro
+                  ? 'Privacy Shield Active — only this onboarding conversation is visible.'
+                  : 'Ready to move your customers forward?'}
+              </p>
+            </div>
+            <div className="shrink-0 flex items-center gap-1.5 sm:gap-2">
+              <button
+                type="button"
+                onClick={() => onNavigate('settings')}
+                className="hidden sm:inline-flex items-center gap-1.5 rounded-xl bg-[#0F2A1D]/65 border border-[#AEC3B0]/25 px-3 py-1.5 text-xs font-semibold text-[#AEC3B0] hover:text-[#F5F9EF] hover:border-[#AEC3B0]/50 transition-colors cursor-pointer"
+                title="Change Herba voice, avatar style & speech language in Settings"
+              >
+                <span>Voice: {voiceName}</span>
+                {speechLanguage && speechLanguage !== 'auto' && (
+                  <span className="text-[#E3EED4]">· {speechLanguage === 'ta-IN' ? 'தமிழ்' : speechLanguage}</span>
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={() => setMobileCoachOpen(true)}
+                aria-label="Open coach summary and quick actions"
+                className="lg:hidden inline-flex items-center gap-1.5 rounded-xl bg-[#0F2A1D]/75 border border-[#AEC3B0]/30 px-2.5 py-1.5 text-[11px] font-semibold text-[#E3EED4] hover:border-[#E3EED4]/60 transition-colors whitespace-nowrap cursor-pointer"
+              >
+                <PanelRight className="w-3.5 h-3.5 text-[#AEC3B0]" />
+                <span>Coach</span>
+                {!isIntro && attentionTotal > 0 && (
+                  <span className="text-[#D97757] font-bold tabular-nums">· {attentionTotal}</span>
+                )}
+              </button>
+            </div>
+          </div>
+
+          <div className="flex-1 w-full min-h-0 flex items-center justify-center overflow-hidden">
+            <HerbaAvatar
+              state={herbaState}
+              statusDetail={statusDetail}
+              style={avatarStyle}
+              emotion={avatarEmotion}
+              audioLevelRef={audioLevelRef}
+              size={320}
+              responsive
+            />
+          </div>
+        </section>
+
+        {/* Bottom Command & Transcript Panel — fills remaining ~48% cleanly with internal scroll only */}
+        <section className="herba-command-bar rounded-[18px] border border-[#AEC3B0]/25 p-2.5 sm:p-3.5 flex flex-col gap-2 sm:gap-3 flex-1 min-h-0 overflow-hidden lg:min-h-[245px]">
+          {/* Scrolling Transcript */}
+          <div className="flex-1 min-h-0 overflow-y-auto rounded-xl bg-[#0F2A1D] border border-[#AEC3B0]/20 px-3 py-2.5 sm:px-4 sm:py-3 space-y-2 sm:space-y-2.5 lg:min-h-[115px] lg:max-h-[220px]">
+            {transcript.map((entry) => (
+              <div key={entry.id} className="text-[13px] sm:text-sm leading-relaxed">
+                {entry.role === 'herba' ? (
+                  <div className="text-[#F5F9EF]">
+                    <span className="font-bold text-[#E3EED4]">Herba: </span>
+                    <span className="whitespace-pre-wrap">{entry.text}</span>
+                    {entry.toolsUsed && entry.toolsUsed.length > 0 && (
+                      <div className="mt-1 text-[11px] text-[#AEC3B0]">
+                        Actions executed: {entry.toolsUsed.join(' · ')}
+                      </div>
+                    )}
+                  </div>
+                ) : entry.role === 'user' ? (
+                  <div className="text-[#AEC3B0]">
+                    <span className="font-bold text-[#F5F9EF]">{isIntro ? 'Customer' : coachName}: </span>
+                    <span>{entry.text}</span>
+                    {entry.imagePreview && (
+                      <img
+                        src={entry.imagePreview}
+                        alt="Attached scale screenshot"
+                        className="mt-1.5 h-14 sm:h-16 w-auto rounded-lg border border-[#AEC3B0]/30 object-cover"
+                      />
+                    )}
+                  </div>
+                ) : (
+                  <div className="text-xs text-[#AEC3B0] italic">{entry.text}</div>
+                )}
+              </div>
+            ))}
+
+            {pendingConfirmation && (
+              <div className="rounded-xl border border-[#D97757] bg-[#D97757]/15 p-2.5 sm:p-3 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-xs text-[#F5F9EF]">
+                  <AlertTriangle className="w-4 h-4 text-[#D97757] shrink-0" />
+                  <span>{pendingConfirmation.message}</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={onCancelAction}
+                    className="px-3 py-1.5 rounded-lg bg-[#0F2A1D] border border-[#AEC3B0]/30 text-xs font-semibold text-[#AEC3B0] hover:text-white cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onConfirmAction}
+                    className="px-3 py-1.5 rounded-lg bg-[#D97757] text-xs font-bold text-white hover:bg-[#c36446] cursor-pointer"
+                  >
+                    Confirm Delete
+                  </button>
+                </div>
+              </div>
+            )}
+            <div ref={transcriptEndRef} />
+          </div>
+
+          {/* Quick-Action Chips or Mobile Intro Mode Strip */}
+          {!isIntro ? (
+            <div className="shrink-0 flex items-center gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar">
+              {QUICK_CHIPS.map((chip) => (
+                <button
+                  key={chip.label}
+                  type="button"
+                  onClick={() => onSendMessage(chip.prompt)}
+                  className="rounded-full border border-[#AEC3B0]/25 bg-[#223D2B]/70 px-2.5 py-1 sm:px-3.5 sm:py-1.5 text-[11px] sm:text-xs font-medium text-[#E3EED4] hover:bg-[#375534] hover:border-[#E3EED4]/50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  {chip.label}
+                </button>
+              ))}
+            </div>
+          ) : (
+            <div className="lg:hidden shrink-0 flex items-center gap-2">
+              <button
+                type="button"
+                onClick={onOpenHandoffReview}
+                className="flex-1 rounded-xl herba-gradient-btn py-1.5 px-3 text-xs font-bold text-[#0F2A1D] whitespace-nowrap cursor-pointer"
+              >
+                Review & Save Profile
+              </button>
+              <button
+                type="button"
+                onClick={onCancelIntroMode}
+                className="rounded-xl border border-[#AEC3B0]/30 bg-[#0F2A1D]/70 py-1.5 px-3 text-xs font-semibold text-[#AEC3B0] whitespace-nowrap cursor-pointer"
+              >
+                Exit Intro
+              </button>
+            </div>
+          )}
+
+          {/* Attached Image Preview */}
+          {attachedImg && (
+            <div className="shrink-0 flex items-center gap-2 rounded-xl bg-[#0F2A1D] border border-[#6B9071] px-2.5 py-1">
+              <img
+                src={attachedImg.preview}
+                alt="Scale screenshot preview"
+                className="h-8 w-8 rounded-lg object-cover border border-[#AEC3B0]/30"
+              />
+              <span className="text-[11px] sm:text-xs text-[#E3EED4] flex-1 truncate">
+                Scale screenshot attached — Vision extracts metrics on send
+              </span>
+              <button
+                type="button"
+                onClick={() => setAttachedImg(null)}
+                className="p-1 text-[#AEC3B0] hover:text-white cursor-pointer"
+                aria-label="Remove attached image"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
+
+          {/* Command Input Bar — Single Clean Row on Mobile & Desktop */}
+          <form onSubmit={handleSubmit} className="shrink-0 flex items-center gap-1.5 sm:gap-2">
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/*"
+              onChange={handleFileChange}
+              className="hidden"
+            />
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              className="h-10 w-10 sm:w-auto sm:px-3 inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#AEC3B0]/25 bg-[#0F2A1D]/80 text-xs font-semibold text-[#E3EED4] hover:bg-[#223D2B] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              title="Attach body-composition scale screenshot for Vision extraction"
+              aria-label="Attach image"
+            >
+              <Paperclip className="w-4 h-4 sm:w-3.5 sm:h-3.5 text-[#AEC3B0]" />
+              <span className="hidden sm:inline">Attach Image</span>
+            </button>
+
+            <input
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              placeholder={
+                isIntro
+                  ? "Type customer's response..."
+                  : 'Ask Herba by text or voice...'
+              }
+              className="flex-1 min-w-0 h-10 rounded-xl border border-[#AEC3B0]/25 bg-[#0F2A1D] px-3 sm:px-3.5 text-sm text-[#F5F9EF] placeholder:text-[#AEC3B0]/65 focus:outline-none focus:border-[#E3EED4]"
+            />
+
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="submit"
+                aria-label="Send message"
+                className="h-10 w-10 sm:w-auto sm:px-4 inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#E3EED4] text-xs font-bold text-[#0F2A1D] hover:bg-[#F5F9EF] transition-colors whitespace-nowrap cursor-pointer"
+              >
+                <Send className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
+                <span className="hidden sm:inline">Send</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={onToggleVoice}
+                aria-label={isVoiceActive ? 'Stop voice' : 'Start voice'}
+                className={`h-10 w-10 sm:w-auto sm:px-3.5 inline-flex items-center justify-center gap-1.5 rounded-xl text-xs font-bold transition-colors whitespace-nowrap cursor-pointer ${
+                  isVoiceActive
+                    ? 'bg-[#D97757] text-white hover:bg-[#c56546]'
+                    : 'bg-[#6B9071] text-[#0F2A1D] hover:bg-[#AEC3B0]'
+                }`}
+              >
+                <Mic className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
+                <span className="hidden sm:inline">{isVoiceActive ? 'Stop Voice' : 'Start Voice'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={onToggleMute}
+                aria-label={isMuted ? 'Unmute microphone' : 'Mute microphone'}
+                className={`${
+                  isVoiceActive ? 'inline-flex' : 'hidden sm:inline-flex'
+                } h-10 w-10 sm:w-auto sm:px-3 items-center justify-center gap-1.5 rounded-xl border text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                  isMuted
+                    ? 'bg-[#D97757]/25 border-[#D97757] text-[#F5F9EF]'
+                    : 'bg-[#223D2B]/80 border-[#AEC3B0]/25 text-[#E3EED4] hover:bg-[#375534]'
+                }`}
+              >
+                <MicOff className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
+                <span className="hidden sm:inline">{isMuted ? 'Unmute' : 'Mute'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={onInterrupt}
+                aria-label="Interrupt Herba"
+                className={`${
+                  showMobileInterrupt ? 'inline-flex' : 'hidden sm:inline-flex'
+                } h-10 w-10 sm:w-auto sm:px-3 items-center justify-center gap-1.5 rounded-xl border border-[#AEC3B0]/25 bg-[#223D2B]/80 text-xs font-semibold text-[#E3EED4] hover:bg-[#375534] transition-colors whitespace-nowrap cursor-pointer`}
+                title="Immediately stop voice playback and reset to listening"
+              >
+                <Hand className="w-4 h-4 sm:w-3.5 sm:h-3.5 text-[#E3EED4]" />
+                <span className="hidden sm:inline">Interrupt</span>
+              </button>
+            </div>
+          </form>
+        </section>
+      </div>
+
+      {/* Desktop Right Coach Drawer */}
+      <aside className="hidden lg:flex herba-coach-panel w-[274px] shrink-0 rounded-[18px] border border-[#E3EED4]/18 p-4 flex-col justify-between gap-4">
+        {renderCoachPanelBody(false)}
       </aside>
+
+      {/* Mobile Coach Bottom Sheet Drawer */}
+      {mobileCoachOpen && (
+        <div
+          className="lg:hidden fixed inset-0 z-50 flex flex-col justify-end bg-[#07150E]/70 backdrop-blur-xs"
+          onClick={() => setMobileCoachOpen(false)}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Coach summary and quick actions"
+        >
+          <div
+            className="herba-coach-panel rounded-t-3xl border-t border-[#E3EED4]/25 px-4 pt-2.5 pb-6 max-h-[82dvh] overflow-y-auto shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="w-10 h-1 rounded-full bg-[#AEC3B0]/40 mx-auto mb-3" />
+            {renderCoachPanelBody(true)}
+          </div>
+        </div>
+      )}
     </div>
   );
 };
