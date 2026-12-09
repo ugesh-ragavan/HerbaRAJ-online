@@ -65,6 +65,11 @@
           "type": "boolean",
           "description": "Whether Herba automatically speaks text responses aloud."
         },
+        "defaultCountryCode": {
+          "type": "string",
+          "maxLength": 8,
+          "description": "Default international dialing prefix for WhatsApp links (e.g. +91)."
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time",
@@ -462,9 +467,36 @@
         }
       },
       "required": ["ownerId", "customer_id", "photo_type", "captured_date", "image_data", "createdAt"]
+    },
+    "SiteAccessConfig": {
+      "title": "SiteAccessConfig",
+      "description": "Global admin-controlled Live vs 404 availability flag (zero PII). Writable only by designated admin account.",
+      "type": "object",
+      "properties": {
+        "isLive": {
+          "type": "boolean",
+          "description": "When true, HerbaRAJ is live for all coaches; when false, non-admin users see a 404 screen and Firestore blocks non-admin access."
+        },
+        "updatedByUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the admin who last toggled Live/404 status."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the last Live/404 toggle."
+        }
+      },
+      "required": ["isLive", "updatedByUid", "updatedAt"]
     }
   },
   "firestore": {
+    "/appConfig/{configId}": {
+      "schema": { "$ref": "#/entities/SiteAccessConfig" },
+      "description": "Singleton siteAccess document controlling global Live vs 404 admin-only mode."
+    },
     "/coaches/{coachId}": {
       "schema": { "$ref": "#/entities/CoachWorkspace" },
       "description": "Primary private coach workspace profile, voice/language preferences, and sign-up status."

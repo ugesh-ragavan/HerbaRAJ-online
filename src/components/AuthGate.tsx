@@ -25,6 +25,7 @@ interface CoachSignInScreenProps {
   error: string | null;
   infoNotice?: string | null;
   loading: boolean;
+  onBackTo404?: () => void;
 }
 
 export const CoachSignInScreen: React.FC<CoachSignInScreenProps> = ({
@@ -35,6 +36,7 @@ export const CoachSignInScreen: React.FC<CoachSignInScreenProps> = ({
   error,
   infoNotice,
   loading,
+  onBackTo404,
 }) => {
   const [authTab, setAuthTab] = useState<'signin' | 'signup'>('signin');
   const [fullName, setFullName] = useState('');
@@ -375,6 +377,18 @@ export const CoachSignInScreen: React.FC<CoachSignInScreenProps> = ({
             <p className="text-[11px] text-[#4A6650] leading-relaxed text-center">
               Your login stays saved in this browser until you click Sign Out or Switch Account in Settings.
             </p>
+
+            {onBackTo404 && (
+              <div className="pt-1 text-center">
+                <button
+                  type="button"
+                  onClick={onBackTo404}
+                  className="text-[11px] font-semibold text-[#4A6650] hover:text-[#0F2A1D] underline cursor-pointer"
+                >
+                  Back to 404 screen
+                </button>
+              </div>
+            )}
           </div>
         </div>
       </div>

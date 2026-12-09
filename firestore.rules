@@ -27,8 +27,19 @@ service cloud.firestore {
           || request.auth.token.firebase.sign_in_provider == 'password'
         );
     }
+    function isAdmin() {
+      return isVerifiedUser()
+        && request.auth.token.email != null
+        && request.auth.token.email.lower() == 'test@test.com';
+    }
+    function isAppLive() {
+      return !exists(/databases/$(database)/documents/appConfig/siteAccess)
+        || get(/databases/$(database)/documents/appConfig/siteAccess).data.isLive == true;
+    }
     function isVerifiedOwner(coachId) {
-      return isVerifiedUser() && request.auth.uid == coachId;
+      return isVerifiedUser()
+        && request.auth.uid == coachId
+        && (isAdmin() || isAppLive());
     }
     function coachExists(coachId) {
       return exists(/databases/$(database)/documents/coaches/$(coachId));
@@ -47,6 +58,16 @@ service cloud.firestore {
     }
 
     // Entity Validation Blueprints (Pillar 2)
+    function isValidSiteAccess(data) {
+      return data.keys().hasAll(['isLive', 'updatedByUid', 'updatedAt'])
+        && data.keys().hasOnly(['isLive', 'updatedByUid', 'updatedAt'])
+        && data.isLive is bool
+        && data.updatedByUid is string
+        && isValidId(data.updatedByUid)
+        && data.updatedByUid == request.auth.uid
+        && data.updatedAt is timestamp;
+    }
+
     function isValidCoachWorkspace(data, coachId) {
       return data.keys().hasAll([
           'ownerId', 'name', 'email', 'preferredUnits',
@@ -258,6 +279,24 @@ service cloud.firestore {
         && data.createdAt is timestamp;
     }
 
+    // 0. Global Live / 404 Site Access Gate (Zero PII; singleton doc 'siteAccess'; Admin-only writes)
+    match /appConfig/{configId} {
+      allow get: if isValidId(configId) && configId == 'siteAccess';
+      allow list: if false;
+      allow create: if isAdmin()
+        && isValidId(configId)
+        && configId == 'siteAccess'
+        && isValidSiteAccess(incoming())
+        && incoming().updatedAt == request.time;
+      allow update: if isAdmin()
+        && isValidId(configId)
+        && configId == 'siteAccess'
+        && isValidSiteAccess(incoming())
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['isLive', 'updatedByUid', 'updatedAt']);
+      allow delete: if false;
+    }
+
     // 1. Coach Workspace Root Document (Strictly Owner-Only PII)
     match /coaches/{coachId} {
       allow get: if isVerifiedOwner(coachId) && isValidId(coachId);
@@ -396,7 +435,7 @@ service cloud.firestore {
           && incoming().customer_id == existing().customer_id
           && incoming().createdAt == existing().createdAt
           && incoming().updatedAt == request.time
-          && existing().status != 'completed'
+          && (existing().status != 'completed' || isAdmin())
           && coachExists(coachId)
           && (
             // Action: Mark Follow-Up Completed

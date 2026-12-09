@@ -25,6 +25,7 @@ import {
   SkipForward,
   ChevronLeft,
   ChevronRight,
+  LogOut,
 } from 'lucide-react';
 import type {
   ActiveLecture,
@@ -40,6 +41,7 @@ import type {
 } from '../types';
 import type { CoachDashboardSummary } from '../services/progressService';
 import { HerbaAvatar } from '../components/HerbaAvatar';
+import { AdminLiveToggleButton } from '../components/SiteAccessControl';
 
 interface HomePageProps {
   coachName: string;
@@ -79,6 +81,12 @@ interface HomePageProps {
   onCancelIntroMode: () => void;
   onOpenAddCustomer: () => void;
   onNavigate: (page: NavPage, subTab?: CustomerSubTab) => void;
+  onSignOut: () => void;
+  isAdminUser?: boolean;
+  siteLive?: boolean;
+  siteToggleBusy?: boolean;
+  siteToggleError?: string | null;
+  onSetSiteLive?: (nextLive: boolean) => void;
 }
 
 const QUICK_CHIPS = [
@@ -137,6 +145,12 @@ export const HomePage: React.FC<HomePageProps> = ({
   onCancelIntroMode,
   onOpenAddCustomer,
   onNavigate,
+  onSignOut,
+  isAdminUser = false,
+  siteLive = true,
+  siteToggleBusy = false,
+  siteToggleError = null,
+  onSetSiteLive,
 }) => {
   const [input, setInput] = useState('');
   const [attachedImg, setAttachedImg] = useState<{ base64: string; mimeType: string; preview: string } | null>(null);
@@ -481,6 +495,32 @@ export const HomePage: React.FC<HomePageProps> = ({
               <SlidersHorizontal className="w-3.5 h-3.5" />
               Profile & Engine Settings
             </button>
+
+            {/* Mobile-only Sign Out & Admin Live/404 controls inside Coach drawer */}
+            {closeOnAction && (
+              <div className="md:hidden space-y-2 pt-1">
+                {isAdminUser && onSetSiteLive && (
+                  <AdminLiveToggleButton
+                    isLive={siteLive}
+                    busy={siteToggleBusy}
+                    error={siteToggleError}
+                    onSetLive={onSetSiteLive}
+                    variant="sidebar"
+                  />
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    closeIfMobile();
+                    onSignOut();
+                  }}
+                  className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl border border-red-300/30 bg-red-950/35 py-2.5 text-xs font-bold text-red-100 hover:bg-red-950/60 transition-colors cursor-pointer"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                  Sign Out
+                </button>
+              </div>
+            )}
           </div>
         )}
       </>

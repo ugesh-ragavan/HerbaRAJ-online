@@ -92,7 +92,13 @@ import {
 import { HerbaVoiceEngine } from './services/voiceEngine';
 import { HerbaBrandMark, inferEmotion } from './components/HerbaAvatar';
 import { CoachSignInScreen, CoachSignupOnboarding } from './components/AuthGate';
+import { AdminLiveToggleButton, SiteNotFoundScreen } from './components/SiteAccessControl';
 import { OfflineIndicator, PWAInstallButton } from './components/PWAInstallButton';
+import {
+  isAdminEmail,
+  setSiteAccessLiveCloud,
+  subscribeSiteAccess,
+} from './services/siteAccess';
 import {
   CustomerModal,
   FollowUpModal,
@@ -191,6 +197,19 @@ export default function App() {
   const [needsOnboarding, setNeedsOnboarding] = useState(false);
   const [memory, setMemory] = useState<HerbaMemory>(EMPTY_MEMORY);
   const memoryRef = useRef<HerbaMemory>(EMPTY_MEMORY);
+
+  // Global Admin Live / 404 Site Access Gate
+  const [siteAccessReady, setSiteAccessReady] = useState(false);
+  const [siteLive, setSiteLive] = useState(true);
+  const siteLiveRef = useRef(true);
+  siteLiveRef.current = siteLive;
+  const [siteToggleBusy, setSiteToggleBusy] = useState(false);
+  const [siteToggleError, setSiteToggleError] = useState<string | null>(null);
+  const [showAdminSignInFrom404, setShowAdminSignInFrom404] = useState(false);
+  const hydratedUidRef = useRef<string | null>(null);
+
+  const isAdminUser = useMemo(() => isAdminEmail(authUser?.email), [authUser?.email]);
+  const canAccessApp = siteLive || isAdminUser;
 
   const [db, setDb] = useState<HerbaDatabase | null>(null);
   const dbRef = useRef<HerbaDatabase | null>(null);
@@ -399,7 +418,40 @@ export default function App() {
     setNeedsOnboarding(loaded.isNewCoach);
   }, []);
 
-  // Subscribe to Firebase Auth state & hydrate coach workspace from Firestore
+  // Subscribe in real time to Admin Live / 404 global access flag
+  useEffect(() => {
+    const unsub = subscribeSiteAccess(
+      (next) => {
+        setSiteLive(next.isLive);
+        siteLiveRef.current = next.isLive;
+        setSiteAccessReady(true);
+        if (next.isLive) {
+          setShowAdminSignInFrom404(false);
+        }
+      },
+      () => {
+        setSiteAccessReady(true);
+      }
+    );
+    return () => unsub();
+  }, []);
+
+  // Immediately terminate active voice/lecture sessions when non-admin access is cut off (404 mode)
+  useEffect(() => {
+    if (!siteAccessReady || canAccessApp) return;
+    abortRef.current?.abort();
+    lectureRunIdRef.current += 1;
+    awaitingLectureTopicRef.current = false;
+    activeLectureRef.current = null;
+    setActiveLecture(null);
+    voiceRef.current?.stopAll();
+    setIsVoiceActive(false);
+    setIsVoiceConnecting(false);
+    setVoiceMode('off');
+    setIsMuted(false);
+  }, [siteAccessReady, canAccessApp]);
+
+  // Subscribe to Firebase Auth state
   useEffect(() => {
     let active = true;
     let unsub: (() => void) | null = null;
@@ -408,7 +460,7 @@ export default function App() {
       await auth.authStateReady();
       if (!active) return;
 
-      unsub = onAuthStateChanged(auth, async (user) => {
+      unsub = onAuthStateChanged(auth, (user) => {
         if (!active) return;
         if (!user) {
           lectureRunIdRef.current += 1;
@@ -420,6 +472,7 @@ export default function App() {
           setIsVoiceConnecting(false);
           setVoiceMode('off');
           authUserRef.current = null;
+          hydratedUidRef.current = null;
           setAuthUser(null);
           dbRef.current = null;
           setDb(null);
@@ -433,20 +486,20 @@ export default function App() {
           return;
         }
 
+        if (hydratedUidRef.current && hydratedUidRef.current !== user.uid) {
+          hydratedUidRef.current = null;
+          dbRef.current = null;
+          setDb(null);
+        }
         authUserRef.current = user;
         setAuthUser(user);
         setAuthError(null);
         setAuthNotice(null);
         setForceGoogleAccountPicker(false);
-        try {
-          await hydrateCloudWorkspace(user);
-          if (!active) return;
-          setAuthReady(true);
-        } catch (err) {
-          if (!active) return;
-          setAuthError(formatAuthError(err));
-          setAuthReady(true);
+        if (isAdminEmail(user.email)) {
+          setShowAdminSignInFrom404(false);
         }
+        setAuthReady(true);
       });
     })();
 
@@ -454,7 +507,50 @@ export default function App() {
       active = false;
       unsub?.();
     };
-  }, [hydrateCloudWorkspace]);
+  }, []);
+
+  // Hydrate coach cloud workspace once auth + site access allow entry
+  useEffect(() => {
+    if (!authReady || !siteAccessReady || !authUser || !canAccessApp) return;
+    if (hydratedUidRef.current === authUser.uid && dbRef.current) return;
+
+    let cancelled = false;
+    void (async () => {
+      try {
+        await hydrateCloudWorkspace(authUser);
+        if (!cancelled) {
+          hydratedUidRef.current = authUser.uid;
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setAuthError(formatAuthError(err));
+        }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [authReady, siteAccessReady, authUser, canAccessApp, hydrateCloudWorkspace]);
+
+  const handleSetSiteLive = useCallback(async (nextLive: boolean) => {
+    const user = authUserRef.current;
+    if (!user || !isAdminEmail(user.email)) return;
+    setSiteToggleBusy(true);
+    setSiteToggleError(null);
+    try {
+      await setSiteAccessLiveCloud(nextLive, user.uid);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Could not update site status.';
+      setSiteToggleError(
+        msg.toLowerCase().includes('permission')
+          ? 'Admin permission required to toggle Live / 404.'
+          : 'Could not update site status. Try again.'
+      );
+    } finally {
+      setSiteToggleBusy(false);
+    }
+  }, []);
 
   const handleSignInWithGoogle = async (mode: 'signin' | 'signup' = 'signin') => {
     setAuthBusy(true);
@@ -496,7 +592,10 @@ export default function App() {
       if (name.trim()) {
         await updateProfile(cred.user, { displayName: name.trim() });
       }
-      await hydrateCloudWorkspace(cred.user);
+      if (siteLiveRef.current || isAdminEmail(email)) {
+        await hydrateCloudWorkspace(cred.user);
+        hydratedUidRef.current = cred.user.uid;
+      }
     } catch (err) {
       setAuthError(formatAuthError(err));
     } finally {
@@ -2111,7 +2210,7 @@ export default function App() {
     [db]
   );
 
-  if (!authReady) {
+  if (!authReady || !siteAccessReady) {
     return (
       <div className="h-[100dvh] w-screen herba-shell-bg flex items-center justify-center text-[#E3EED4]">
         <div className="flex items-center gap-3">
@@ -2122,6 +2221,40 @@ export default function App() {
           </div>
         </div>
       </div>
+    );
+  }
+
+  // Global 404 Gate: when Admin switches to 404, block all non-admin users & visitors
+  if (!canAccessApp) {
+    if (!authUser && showAdminSignInFrom404) {
+      return (
+        <CoachSignInScreen
+          onSignInWithGoogle={handleSignInWithGoogle}
+          onSignInWithEmail={handleSignInWithEmail}
+          onSignUpWithEmail={handleSignUpWithEmail}
+          onResetPassword={handleResetPassword}
+          error={authError}
+          infoNotice={
+            authNotice ||
+            'HerbaRAJ is currently in 404 (Admin Only) mode. Sign in with the admin account to access.'
+          }
+          loading={authBusy}
+          onBackTo404={() => setShowAdminSignInFrom404(false)}
+        />
+      );
+    }
+
+    return (
+      <SiteNotFoundScreen
+        isSignedIn={Boolean(authUser)}
+        signedInEmail={authUser?.email}
+        onOpenAdminSignIn={() => setShowAdminSignInFrom404(true)}
+        onSignOutAndSwitch={() => {
+          void handleSignOut().then(() => {
+            setShowAdminSignInFrom404(true);
+          });
+        }}
+      />
     );
   }
 
@@ -2165,9 +2298,11 @@ export default function App() {
                   type="button"
                   onClick={() => {
                     if (authUser) {
-                      void hydrateCloudWorkspace(authUser).catch((err) =>
-                        setAuthError(formatAuthError(err))
-                      );
+                      void hydrateCloudWorkspace(authUser)
+                        .then(() => {
+                          hydratedUidRef.current = authUser.uid;
+                        })
+                        .catch((err) => setAuthError(formatAuthError(err)));
                     }
                   }}
                   className="rounded-xl bg-[#375534] px-4 py-2 text-xs font-bold text-[#F5F9EF] hover:bg-[#496F45] cursor-pointer"
@@ -2192,18 +2327,42 @@ export default function App() {
             </>
           )}
         </div>
+        {isAdminUser && (
+          <div className="fixed bottom-4 left-4 z-50 w-[200px]">
+            <AdminLiveToggleButton
+              isLive={siteLive}
+              busy={siteToggleBusy}
+              error={siteToggleError}
+              onSetLive={(next) => void handleSetSiteLive(next)}
+              variant="sidebar"
+            />
+          </div>
+        )}
       </div>
     );
   }
 
   if (needsOnboarding) {
     return (
-      <CoachSignupOnboarding
-        initialProfile={db.coach}
-        initialStyleNotes={memory.coachingStyleNotes}
-        onComplete={handleCompleteOnboarding}
-        onSignOut={handleSignOut}
-      />
+      <>
+        <CoachSignupOnboarding
+          initialProfile={db.coach}
+          initialStyleNotes={memory.coachingStyleNotes}
+          onComplete={handleCompleteOnboarding}
+          onSignOut={handleSignOut}
+        />
+        {isAdminUser && (
+          <div className="fixed bottom-4 left-4 z-50 w-[200px]">
+            <AdminLiveToggleButton
+              isLive={siteLive}
+              busy={siteToggleBusy}
+              error={siteToggleError}
+              onSetLive={(next) => void handleSetSiteLive(next)}
+              variant="sidebar"
+            />
+          </div>
+        )}
+      </>
     );
   }
 
@@ -2269,7 +2428,7 @@ export default function App() {
           </nav>
         </div>
 
-        {/* Bottom Coach Mode / Customer Intro Mode Badge + PWA Install */}
+        {/* Bottom Coach Mode / Customer Intro Mode Badge + PWA Install + Admin Live/404 Control */}
         <div className="space-y-2.5">
           <div className="flex justify-center">
             <PWAInstallButton variant="dark" />
@@ -2293,6 +2452,15 @@ export default function App() {
               <LogOut className="w-3.5 h-3.5" />
             </button>
           </div>
+          {isAdminUser && (
+            <AdminLiveToggleButton
+              isLive={siteLive}
+              busy={siteToggleBusy}
+              error={siteToggleError}
+              onSetLive={(next) => void handleSetSiteLive(next)}
+              variant="sidebar"
+            />
+          )}
         </div>
       </aside>
 
@@ -2380,6 +2548,12 @@ export default function App() {
             }}
             onOpenAddCustomer={() => setCustomerModal({ open: true, editing: null })}
             onNavigate={navigateTo}
+            onSignOut={() => void handleSignOut()}
+            isAdminUser={isAdminUser}
+            siteLive={siteLive}
+            siteToggleBusy={siteToggleBusy}
+            siteToggleError={siteToggleError}
+            onSetSiteLive={(next) => void handleSetSiteLive(next)}
           />
         )}
 

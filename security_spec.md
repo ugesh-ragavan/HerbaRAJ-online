@@ -7,6 +7,7 @@
 4. **Immutability & Temporal Integrity:** `ownerId` and `createdAt` are immutable after creation. `createdAt == request.time` on create; `updatedAt == request.time` on create/update.
 5. **Terminal State Locking:** Follow-ups with `status == 'completed'` cannot be mutated back to `'pending'` or modified further.
 6. **Strict Schema & Bounds:** Every string field has an explicit `.size()` bound, every array has a `.size()` ceiling and element type check, every document ID is validated with `^[a-zA-Z0-9_\-]+$` (<= 128 chars), and unknown ("ghost") keys are rejected via `hasOnly`.
+7. **Admin Live / 404 Gate (`/appConfig/siteAccess`):** Singleton document contains zero PII (`isLive`, `updatedByUid`, `updatedAt`). Public `get` allows clients to observe live status; `list` and `delete` are forbidden; `create`/`update` require `isAdmin()` (`test@test.com`). When `isLive == false`, all `/coaches/{coachId}/**` reads and writes are denied for non-admin users while admin access continues uninterrupted.
 
 ## 2. The "Dirty Dozen" Adversarial Payloads (Must Return PERMISSION_DENIED)
 1. **Cross-Coach PII Read:** Authenticated Coach B requests `get` on `/coaches/coachA/customers/cust-1`.
@@ -20,4 +21,6 @@
 9. **Terminal Follow-Up Rollback:** Coach A updates a follow-up whose `existing().status == 'completed'` back to `status: 'pending'`.
 10. **Array Exhaustion / Type Poisoning:** Coach A writes 30 items or a numeric element into `/coaches/coachA/memory/primary` `rememberedFacts`.
 11. **Value Poisoning on Allowed Update Key:** Coach A updates `voiceName` on `/coaches/coachA` with a 500-char string or boolean.
-12. **Blanket Unscoped List Scrape:** Coach B attempts to `list` `/coaches/coachA/customers` or `/coaches` root collection.
+12. **Blanket Unscoped List Scrape:** Coach B attempts to `list` `/coaches/coachA/customers`, `/coaches`, or `/appConfig`.
+13. **Non-Admin Live/404 Toggle Attempt:** Regular coach writes `{ isLive: true }` to `/appConfig/siteAccess`.
+14. **Non-Admin Access During 404 Mode:** Regular coach reads or writes `/coaches/{uid}/customers` while `/appConfig/siteAccess.isLive == false`.
