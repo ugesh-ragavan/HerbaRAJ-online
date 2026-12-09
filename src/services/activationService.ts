@@ -193,10 +193,22 @@ export async function validateActivationKeyCloud(rawCode: string): Promise<KeyVa
   }
 }
 
+async function hasExistingCoachWorkspace(uid: string): Promise<boolean> {
+  try {
+    const coachRef = doc(firestoreDb, 'coaches', uid);
+    const snap = await getDocFromServer(coachRef);
+    return snap.exists();
+  } catch {
+    return false;
+  }
+}
+
 /**
- * Ensure a /userAccess/{uid} document exists on sign-in so bootstrap admin (test@test.com)
- * is immediately registered as active admin, and existing unactivated users appear in
- * the Admin Directory as 'pending' until they enter a valid 6-char key in Settings.
+ * Ensure a /userAccess/{uid} document exists on sign-in:
+ * - Bootstrap admin (test@test.com) -> active admin (BOOTSTRAP)
+ * - Existing pre-activation coach (already has /coaches/{uid} doc) -> active coach (LEGACY)
+ * - Brand-new account signed in without a key -> pending coach awaiting 6-char key
+ * Never reactivates a suspended account.
  */
 export async function ensureUserAccessRecordCloud(params: {
   uid: string;
@@ -208,12 +220,33 @@ export async function ensureUserAccessRecordCloud(params: {
   const path = `${USER_ACCESS_COL}/${uid}`;
 
   try {
-    const snap = await getDoc(userRef);
+    let snap;
+    try {
+      snap = await getDocFromServer(userRef);
+    } catch {
+      snap = await getDoc(userRef);
+    }
     const cleanEmail = clampStr(email, 200);
     const cleanName = clampStr(displayName || email.split('@')[0] || 'Coach', 120);
 
     if (snap.exists()) {
       const data = snap.data() as Record<string, unknown>;
+      // If a legacy coach was previously recorded as pending, promote them cleanly to active (LEGACY)
+      if (data.status === 'pending' && !isAdminEmail(cleanEmail)) {
+        const legacy = await hasExistingCoachWorkspace(uid);
+        if (legacy) {
+          await updateDoc(userRef, {
+            role: 'coach',
+            status: 'active',
+            activationKey: 'LEGACY',
+            activatedAt: serverTimestamp(),
+            displayName: cleanName,
+            email: cleanEmail,
+            updatedAt: serverTimestamp(),
+          });
+          return;
+        }
+      }
       if (
         (cleanName && data.displayName !== cleanName) ||
         (cleanEmail && data.email !== cleanEmail)
@@ -235,6 +268,22 @@ export async function ensureUserAccessRecordCloud(params: {
         role: 'admin',
         status: 'active',
         activationKey: 'BOOTSTRAP',
+        activatedAt: serverTimestamp(),
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      return;
+    }
+
+    const legacy = await hasExistingCoachWorkspace(uid);
+    if (legacy) {
+      await setDoc(userRef, {
+        uid,
+        email: cleanEmail,
+        displayName: cleanName,
+        role: 'coach',
+        status: 'active',
+        activationKey: 'LEGACY',
         activatedAt: serverTimestamp(),
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),

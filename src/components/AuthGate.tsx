@@ -16,6 +16,7 @@ import {
   KeyRound,
 } from 'lucide-react';
 import { HerbaBrandMark } from './HerbaAvatar';
+import { ActivationPinInput } from './ActivationPinInput';
 import type { CoachProfile } from '../types';
 import { isValidKeyFormat, normalizeActivationKey } from '../services/activationService';
 
@@ -258,37 +259,27 @@ export const CoachSignInScreen: React.FC<CoachSignInScreenProps> = ({
             <form onSubmit={handleEmailSubmit} className="space-y-3">
               {authTab === 'signup' && (
                 <>
-                  <div className="rounded-xl bg-[#E3EED4]/70 border border-[#6B9071]/50 p-3 space-y-1.5">
+                  <div className="rounded-xl bg-[#E3EED4]/70 border border-[#6B9071]/50 p-3.5 space-y-2">
                     <div className="flex items-center justify-between gap-2">
-                      <label className="block text-xs font-extrabold text-[#0F2A1D]">
-                        6-Character Activation Key *
+                      <label className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#0F2A1D]">
+                        <KeyRound className="w-3.5 h-3.5 text-[#375534]" />
+                        6-Character Activation Key PIN *
                       </label>
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-[#375534]">
-                        Required
-                      </span>
-                    </div>
-                    <div className="relative">
-                      <KeyRound className="w-4 h-4 text-[#375534] absolute left-3 top-1/2 -translate-y-1/2" />
-                      <input
-                        type="text"
-                        required
-                        maxLength={6}
-                        autoComplete="off"
-                        spellCheck={false}
-                        value={activationKey}
-                        onChange={(e) => {
-                          setActivationKey(normalizeActivationKey(e.target.value));
-                          setLocalError(null);
-                        }}
-                        placeholder="XXXXXX"
-                        className="w-full rounded-xl border border-[#6B9071] bg-white pl-9 pr-14 py-2.5 text-sm font-mono font-bold tracking-[0.22em] uppercase text-[#0F2A1D] placeholder:text-[#4A6650]/45 focus:outline-none focus:border-[#0F2A1D]"
-                      />
-                      <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[10px] font-mono font-bold text-[#4A6650] tabular-nums">
+                      <span className="text-[10px] font-mono font-bold text-[#375534] tabular-nums">
                         {activationKey.length}/6
                       </span>
                     </div>
+                    <ActivationPinInput
+                      value={activationKey}
+                      onChange={(next) => {
+                        setActivationKey(next);
+                        setLocalError(null);
+                      }}
+                      disabled={loading}
+                      size="sm"
+                    />
                     <p className="text-[11px] text-[#4A6650] leading-snug">
-                      New accounts require an active 6-character key for both Email and Google Sign Up.
+                      Enter your 6-character activation PIN to create an account (Email or Google).
                     </p>
                   </div>
 

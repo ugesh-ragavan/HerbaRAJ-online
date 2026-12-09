@@ -10,6 +10,7 @@ import {
   Settings,
 } from 'lucide-react';
 import { HerbaBrandMark } from './HerbaAvatar';
+import { ActivationPinInput } from './ActivationPinInput';
 import { isValidKeyFormat, normalizeActivationKey } from '../services/activationService';
 
 interface AccountActivationScreenProps {
@@ -106,30 +107,25 @@ export const AccountActivationScreen: React.FC<AccountActivationScreenProps> = (
         )}
 
         <form onSubmit={handleSubmit} className="space-y-3.5">
-          <div>
-            <label className="block text-xs font-bold text-[#0F2A1D] mb-1.5">
-              6-Character Activation Key
-            </label>
-            <div className="relative">
-              <KeyRound className="w-4 h-4 text-[#375534] absolute left-3.5 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                required
-                maxLength={6}
-                autoComplete="off"
-                spellCheck={false}
-                value={keyCode}
-                onChange={(e) => {
-                  setKeyCode(normalizeActivationKey(e.target.value));
-                  setError(null);
-                }}
-                placeholder="XXXXXX"
-                className="w-full rounded-xl border border-[#6B9071] bg-white pl-10 pr-14 py-3 text-base font-mono font-bold tracking-[0.26em] uppercase text-[#0F2A1D] placeholder:text-[#4A6650]/45 focus:outline-none focus:border-[#0F2A1D]"
-              />
-              <span className="absolute right-3.5 top-1/2 -translate-y-1/2 text-[11px] font-mono font-bold text-[#4A6650] tabular-nums">
+          <div className="space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <label className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0F2A1D]">
+                <KeyRound className="w-3.5 h-3.5 text-[#375534]" />
+                6-Character Activation Key PIN
+              </label>
+              <span className="text-[11px] font-mono font-bold text-[#4A6650] tabular-nums">
                 {keyCode.length}/6
               </span>
             </div>
+            <ActivationPinInput
+              value={keyCode}
+              onChange={(next) => {
+                setKeyCode(next);
+                setError(null);
+              }}
+              disabled={submitting}
+              autoFocus
+            />
           </div>
 
           <button

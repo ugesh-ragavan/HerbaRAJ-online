@@ -47,13 +47,23 @@ service cloud.firestore {
           && get(/databases/$(database)/documents/userAccess/$(request.auth.uid)).data.status == 'active'
         );
     }
+    function isNotSuspended() {
+      return !exists(/databases/$(database)/documents/userAccess/$(request.auth.uid))
+        || get(/databases/$(database)/documents/userAccess/$(request.auth.uid)).data.status != 'suspended';
+    }
+    function isLegacyCoach() {
+      return isVerifiedUser()
+        && exists(/databases/$(database)/documents/coaches/$(request.auth.uid))
+        && isNotSuspended();
+    }
     function isActivatedUser() {
       return isBootstrapAdmin()
         || (
           isVerifiedUser()
           && exists(/databases/$(database)/documents/userAccess/$(request.auth.uid))
           && get(/databases/$(database)/documents/userAccess/$(request.auth.uid)).data.status == 'active'
-        );
+        )
+        || isLegacyCoach();
     }
     function isAppLive() {
       return !exists(/databases/$(database)/documents/appConfig/siteAccess)
@@ -441,7 +451,16 @@ service cloud.firestore {
             && isValidKeyForRole(incoming().activationKey, incoming().role)
             && incoming().activatedAt == request.time
           ) ||
-          // Action: Pending record for existing unactivated account awaiting Settings activation
+          // Action: Existing pre-activation coach auto-registers as active coach (only if /coaches/{uid} already exists)
+          (
+            request.auth.uid == uid
+            && exists(/databases/$(database)/documents/coaches/$(uid))
+            && incoming().status == 'active'
+            && incoming().role == 'coach'
+            && incoming().activationKey == 'LEGACY'
+            && incoming().activatedAt == request.time
+          ) ||
+          // Action: Pending record for unactivated account awaiting activation key
           (
             request.auth.uid == uid
             && incoming().status == 'pending'
@@ -462,6 +481,19 @@ service cloud.firestore {
             isAdmin()
             && existing().email.lower() != 'test@test.com'
             && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'status', 'updatedAt'])
+          ) ||
+          // Action: Existing pre-activation coach transitioning from pending -> active (only if /coaches/{uid} already exists)
+          (
+            request.auth.uid == uid
+            && existing().status == 'pending'
+            && exists(/databases/$(database)/documents/coaches/$(uid))
+            && incoming().status == 'active'
+            && incoming().role == 'coach'
+            && incoming().activationKey == 'LEGACY'
+            && incoming().activatedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'role', 'status', 'activationKey', 'activatedAt', 'displayName', 'email', 'updatedAt'
+            ])
           ) ||
           // Action: Non-suspended user activates or upgrades role with a valid active 6-char key
           (
