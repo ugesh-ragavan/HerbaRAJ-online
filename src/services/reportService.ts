@@ -554,6 +554,24 @@ export async function copyReportPngToClipboard(params: {
   }
 }
 
+export async function renderReportPngBlob(params: {
+  coach: CoachProfile;
+  customer: Customer;
+  latest: BodyCompositionReading | null;
+  previous: BodyCompositionReading | null;
+  wellness?: WellnessCalculationResult | null;
+  coachNote?: string;
+  reportType: 'summary' | 'certificate';
+}): Promise<{ blob: Blob; filename: string } | null> {
+  const rendered = renderReportCanvas(params);
+  if (!rendered) return null;
+  const blob = await new Promise<Blob | null>((resolve) =>
+    rendered.canvas.toBlob((b) => resolve(b), 'image/png')
+  );
+  if (!blob) return null;
+  return { blob, filename: rendered.filename };
+}
+
 export function buildMailtoHref(to: string, subject: string, body: string): string {
   const cleanTo = to.trim();
   const params: string[] = [];

@@ -27,6 +27,7 @@ import type {
 } from '../types';
 import { PWAInstallButton } from '../components/PWAInstallButton';
 import { DocumentationSubPage } from '../components/DocumentationSubPage';
+import { COMMON_COUNTRY_CODES, normalizeCountryCode } from '../services/whatsappService';
 
 interface SettingsPageProps {
   coach: CoachProfile;
@@ -372,6 +373,69 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               <option value="cute_robot">Cute Robot (floating dome & glowing cyan visor)</option>
               <option value="holo_blob">Holo Blob (liquid holographic audio waveform)</option>
             </select>
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-[#4A6650] mb-1">
+              WhatsApp Default Country Code
+            </label>
+            <div className="flex items-center gap-2">
+              <select
+                value={
+                  COMMON_COUNTRY_CODES.some(
+                    (c) => c.code === normalizeCountryCode(engineForm.defaultCountryCode)
+                  )
+                    ? normalizeCountryCode(engineForm.defaultCountryCode)
+                    : 'custom'
+                }
+                onChange={(e) => {
+                  if (e.target.value !== 'custom') {
+                    updateEngineImmediate(
+                      { defaultCountryCode: e.target.value },
+                      `Default WhatsApp country code set to ${e.target.value}.`
+                    );
+                  }
+                }}
+                className="flex-1 rounded-xl border border-[#C9D8C7] bg-white px-3.5 py-2 text-sm text-[#0F2A1D] focus:outline-none focus:border-[#375534]"
+              >
+                {COMMON_COUNTRY_CODES.map((c) => (
+                  <option key={c.code} value={c.code}>
+                    {c.label}
+                  </option>
+                ))}
+                <option value="custom">Custom country code...</option>
+              </select>
+              <input
+                type="text"
+                inputMode="tel"
+                maxLength={6}
+                value={engineForm.defaultCountryCode || '+91'}
+                onChange={(e) => {
+                  const cleaned = e.target.value.replace(/[^\d+]/g, '').slice(0, 6);
+                  setEngineForm({ ...engineForm, defaultCountryCode: cleaned });
+                }}
+                onBlur={() => {
+                  const normalized = normalizeCountryCode(engineForm.defaultCountryCode);
+                  if (normalized !== engineForm.defaultCountryCode) {
+                    updateEngineImmediate(
+                      { defaultCountryCode: normalized },
+                      `Default WhatsApp country code set to ${normalized}.`
+                    );
+                  } else {
+                    updateEngineImmediate(
+                      { defaultCountryCode: normalized },
+                      `Default WhatsApp country code saved (${normalized}).`
+                    );
+                  }
+                }}
+                aria-label="Custom country code"
+                placeholder="+91"
+                className="w-20 rounded-xl border border-[#C9D8C7] bg-white px-3 py-2 text-sm font-semibold text-[#0F2A1D] tabular-nums text-center focus:outline-none focus:border-[#375534]"
+              />
+            </div>
+            <p className="text-[11px] text-[#4A6650] mt-1 leading-snug">
+              Applied automatically to 10-digit numbers when Herba drafts WhatsApp reminders or reports. Numbers with an explicit + prefix are kept as-is.
+            </p>
           </div>
 
           <div className="md:col-span-2 flex items-center gap-2.5 pt-1">

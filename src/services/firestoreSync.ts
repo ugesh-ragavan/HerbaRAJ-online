@@ -113,6 +113,7 @@ export async function loadCoachCloudWorkspace(params: {
       speechLanguage: 'auto',
       avatarStyle: 'minimal_boy',
       speakResponses: true,
+      defaultCountryCode: '+91',
     };
 
     try {
@@ -129,6 +130,7 @@ export async function loadCoachCloudWorkspace(params: {
         speechLanguage: settings.speechLanguage,
         avatarStyle: settings.avatarStyle,
         speakResponses: settings.speakResponses,
+        defaultCountryCode: settings.defaultCountryCode,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
@@ -196,6 +198,7 @@ export async function loadCoachCloudWorkspace(params: {
         ? cData.avatarStyle
         : 'minimal_boy',
     speakResponses: cData.speakResponses !== false,
+    defaultCountryCode: clampStr(cData.defaultCountryCode || '+91', 8) || '+91',
   };
   isNewCoach = !coach.profileCompleted;
 
@@ -568,6 +571,7 @@ export async function updateCoachSettingsCloud(
           ? settings.avatarStyle
           : 'minimal_boy',
       speakResponses: Boolean(settings.speakResponses),
+      defaultCountryCode: clampStr(settings.defaultCountryCode || '+91', 8) || '+91',
       updatedAt: serverTimestamp(),
     });
   } catch (err) {

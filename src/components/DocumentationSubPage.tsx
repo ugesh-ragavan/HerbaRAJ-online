@@ -84,39 +84,39 @@ export const DocumentationSubPage: React.FC<DocumentationSubPageProps> = ({ onBa
         </p>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
           <div className="rounded-xl border border-[#C9D8C7] bg-[#F2F6EE]/40 p-3.5 space-y-1">
-            <div className="font-bold text-[#375534]">Update Customer Parameters</div>
+            <div className="font-bold text-[#375534]">Update Metrics &amp; 5-Second Spotlight</div>
             <p className="text-[#0F2A1D] font-medium">
-              &ldquo;Update Ravi&apos;s weight to 81.2 kg, BMR 1850, body fat 22.5%, and DOB 1987-05-14.&rdquo;
+              &ldquo;Update Ravi&apos;s weight to 70 kg, BMR 1850&rdquo; · &ldquo;Show Suganthi&apos;s metrics.&rdquo;
             </p>
             <p className="text-[11px] text-[#4A6650]">
-              Updates profile fields and logs a dated body-composition reading in one step.
+              Syncs profile and today&apos;s reading immediately and flashes a 5-second floating metrics window (hover or Pin to keep open).
             </p>
           </div>
           <div className="rounded-xl border border-[#C9D8C7] bg-[#F2F6EE]/40 p-3.5 space-y-1">
-            <div className="font-bold text-[#375534]">Show or Export Reports</div>
+            <div className="font-bold text-[#375534]">WhatsApp Reminders &amp; Reports (Free)</div>
             <p className="text-[#0F2A1D] font-medium">
-              &ldquo;Show Suganthi&apos;s report&rdquo; · &ldquo;Export Ravi&apos;s report as PDF&rdquo; · &ldquo;Open Best Progress certificate for Meena.&rdquo;
+              &ldquo;WhatsApp Priya her progress report&rdquo; · &ldquo;Send Ravi a WhatsApp follow-up reminder.&rdquo;
             </p>
             <p className="text-[11px] text-[#4A6650]">
-              Switches straight to Reports for that customer or launches PDF/PNG export.
+              Formats WhatsApp text with automatic +91 (configurable) country code, PNG card download/copy, PDF export, and 1-tap pre-filled WhatsApp launch.
             </p>
           </div>
           <div className="rounded-xl border border-[#C9D8C7] bg-[#F2F6EE]/40 p-3.5 space-y-1">
-            <div className="font-bold text-[#375534]">Send Customer Emails</div>
+            <div className="font-bold text-[#375534]">Gmail Reports, Certificates &amp; PDF/PNG</div>
             <p className="text-[#0F2A1D] font-medium">
-              &ldquo;Send Ravi&apos;s report email&rdquo; · &ldquo;Email Suganthi a follow-up reminder about hydration.&rdquo;
+              &ldquo;Load Ravi&apos;s report into Gmail&rdquo; · &ldquo;Show Suganthi&apos;s report&rdquo; · &ldquo;Export Ravi&apos;s report as PDF.&rdquo;
             </p>
             <p className="text-[11px] text-[#4A6650]">
-              Auto-drafts To, Subject, Plain &amp; Graphical Report Body and opens 1-tap Gmail Compose.
+              Opens Reports, exports PDF/PNG, or pre-fills To, Subject, and Graphical Report Body straight into Gmail Compose.
             </p>
           </div>
           <div className="rounded-xl border border-[#C9D8C7] bg-[#F2F6EE]/40 p-3.5 space-y-1">
-            <div className="font-bold text-[#375534]">Follow-ups, Navigation &amp; Product Science</div>
+            <div className="font-bold text-[#375534]">Lecture Time, Follow-ups &amp; Self-Help</div>
             <p className="text-[#0F2A1D] font-medium">
-              &ldquo;Mark Ravi&apos;s follow-up done&rdquo; · &ldquo;Open Meena&apos;s photos&rdquo; · &ldquo;Explain Formula 1 Shake for a customer.&rdquo;
+              &ldquo;Lecture time on liver health&rdquo; · &ldquo;Remind me of follow-ups&rdquo; · &ldquo;What can HerbaRAJ do?&rdquo;
             </p>
             <p className="text-[11px] text-[#4A6650]">
-              Completes follow-ups, opens Photo Studio/Metrics/Insights, or cites verified catalogs &amp; health research.
+              Delivers 3–5 minute chaptered wellness/first-aid talks, manages check-ins, or guides you through any HerbaRAJ feature step by step.
             </p>
           </div>
         </div>

@@ -1110,6 +1110,75 @@ export class HerbaVoiceEngine {
     }
   }
 
+  /**
+   * Speak a single 45-60s Lecture Time chapter cleanly on demand:
+   * - Synthesizes ONLY this chapter (max 1 Neural TTS call, never pre-spending credits on later chapters)
+   * - Falls back seamlessly to browser speech if Neural TTS hits a transient or quota limit
+   * - Returns true if the chapter completed naturally, or false if paused/stopped/interrupted
+   */
+  public async speakLectureSegment(
+    text: string,
+    options: { voiceName?: string; language?: string } = {}
+  ): Promise<boolean> {
+    const cleanSpeech = text
+      .replace(/```[\s\S]*?```/g, ' ')
+      .replace(/[*_~`#]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (!cleanSpeech) return true;
+
+    this.stopPlaybackOnly();
+    const token = ++this.speakToken;
+
+    if (this.isSpeakerMuted) {
+      // Visual-reading pace if speaker output is muted: hold briefly then allow manual navigation
+      this.callbacks.onStateChange('idle', 'Lecture · Muted');
+      await new Promise<void>((resolve) => {
+        const timer = window.setTimeout(() => {
+          if (this.cancelCurrentPlayback === done) this.cancelCurrentPlayback = null;
+          resolve();
+        }, 12_000);
+        const done = () => {
+          clearTimeout(timer);
+          if (this.cancelCurrentPlayback === done) this.cancelCurrentPlayback = null;
+          resolve();
+        };
+        this.cancelCurrentPlayback = done;
+      });
+      return this.speakToken === token;
+    }
+
+    const voiceName = options.voiceName || 'Zephyr';
+    const language = options.language || 'auto';
+
+    try {
+      this.callbacks.onStateChange('speaking', 'Lecture Time');
+
+      // Single Neural TTS call for the whole 45-55s chapter (~650-900 chars fits cleanly in 1 request!)
+      const audioBase64 = await this.fetchNeuralTtsAudio(cleanSpeech, voiceName, language, token);
+      if (this.speakToken !== token || this.isSpeakerMuted) return false;
+
+      if (audioBase64) {
+        try {
+          await this.playWavWithAnalyser(audioBase64, false, token);
+          return this.speakToken === token && !this.isSpeakerMuted;
+        } catch {
+          if (this.speakToken !== token || this.isSpeakerMuted) return false;
+        }
+      }
+
+      // Fallback seamlessly to browser synthesis if Neural TTS had a transient hiccup
+      await this.speakWithBrowserSynthesis(cleanSpeech, language, token);
+      return this.speakToken === token && !this.isSpeakerMuted;
+    } finally {
+      if (this.speakToken === token) {
+        this.callbacks.onStateChange(
+          this.isVoiceRunning() ? (this.isMicMuted ? 'muted' : 'listening') : 'idle'
+        );
+      }
+    }
+  }
+
   private async playWavWithAnalyser(
     base64Wav: string,
     resetStateOnEnd = true,

@@ -18,8 +18,16 @@ import {
   Loader2,
   Square,
   PhoneOff,
+  GraduationCap,
+  Play,
+  Pause,
+  SkipBack,
+  SkipForward,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
 import type {
+  ActiveLecture,
   AvatarEmotion,
   AvatarStyle,
   Customer,
@@ -59,6 +67,10 @@ interface HomePageProps {
   onToggleMute: () => void;
   onToggleSpeakResponses: () => void;
   onInterrupt: () => void;
+  activeLecture: ActiveLecture | null;
+  onToggleLecturePause: () => void;
+  onJumpLectureSegment: (index: number) => void;
+  onStopLecture: () => void;
   activeCustomer: Customer | null;
   dashboardSummary: CoachDashboardSummary;
   handoffDraft: HandoffDraft | null;
@@ -70,12 +82,14 @@ interface HomePageProps {
 }
 
 const QUICK_CHIPS = [
+  { label: 'Lecture time', prompt: 'Lecture time' },
+  { label: 'Show metrics', prompt: 'Show metrics for my active customer.' },
+  { label: 'Follow-up reminders', prompt: 'Remind me of my pending follow-ups.' },
+  { label: 'WhatsApp report', prompt: 'Send my active customer their latest progress report on WhatsApp.' },
+  { label: 'Load email in Gmail', prompt: 'Load a progress report email in Gmail for my active customer.' },
   { label: 'Add customer', prompt: 'I want to add a new customer. Ask me for their details.' },
   { label: 'Review today', prompt: "Give me today's coaching briefing, follow-ups due, and who needs attention." },
-  { label: 'Prepare report', prompt: 'Compare progress for my active customer and summarize their latest metrics.' },
   { label: 'Explain product', prompt: 'Explain Formula 1 Nutritional Shake Mix for a customer with catalog citation.' },
-  { label: 'Find support needs', prompt: 'Which customers currently need support or a follow-up?' },
-  { label: 'Show best progress', prompt: 'Who has the best progress this week based on recorded body composition changes?' },
 ];
 
 function getGreeting(): string {
@@ -111,6 +125,10 @@ export const HomePage: React.FC<HomePageProps> = ({
   onToggleMute,
   onToggleSpeakResponses,
   onInterrupt,
+  activeLecture,
+  onToggleLecturePause,
+  onJumpLectureSegment,
+  onStopLecture,
   activeCustomer,
   dashboardSummary,
   handoffDraft,
@@ -127,6 +145,54 @@ export const HomePage: React.FC<HomePageProps> = ({
   const transcriptEndRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const meterBarsRef = useRef<Array<HTMLSpanElement | null>>([]);
+  const quickChipsRef = useRef<HTMLDivElement | null>(null);
+  const [chipsScrollState, setChipsScrollState] = useState({ canLeft: false, canRight: false });
+
+  useEffect(() => {
+    const el = quickChipsRef.current;
+    if (!el) return;
+
+    const updateScrollState = () => {
+      const canLeft = el.scrollLeft > 2;
+      const canRight = el.scrollLeft + el.clientWidth < el.scrollWidth - 2;
+      setChipsScrollState((prev) =>
+        prev.canLeft === canLeft && prev.canRight === canRight ? prev : { canLeft, canRight }
+      );
+    };
+
+    const handleWheel = (e: WheelEvent) => {
+      if (el.scrollWidth <= el.clientWidth) return;
+      const delta = Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
+      if (delta === 0) return;
+      e.preventDefault();
+      el.scrollLeft += delta;
+      updateScrollState();
+    };
+
+    updateScrollState();
+    el.addEventListener('scroll', updateScrollState, { passive: true });
+    el.addEventListener('wheel', handleWheel, { passive: false });
+    window.addEventListener('resize', updateScrollState);
+
+    let ro: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      ro = new ResizeObserver(updateScrollState);
+      ro.observe(el);
+    }
+
+    return () => {
+      el.removeEventListener('scroll', updateScrollState);
+      el.removeEventListener('wheel', handleWheel);
+      window.removeEventListener('resize', updateScrollState);
+      ro?.disconnect();
+    };
+  }, [handoffDraft?.active]);
+
+  const scrollQuickChips = (direction: -1 | 1) => {
+    const el = quickChipsRef.current;
+    if (!el) return;
+    el.scrollBy({ left: direction * 220, behavior: 'smooth' });
+  };
 
   useEffect(() => {
     const updateClock = () => {
@@ -545,19 +611,46 @@ export const HomePage: React.FC<HomePageProps> = ({
             <div ref={transcriptEndRef} />
           </div>
 
-          {/* Quick-Action Chips or Mobile Intro Mode Strip */}
+          {/* Quick-Action Buttons (Scroll Wheel, Touch Swipe & < > Arrows) or Mobile Intro Mode Strip */}
           {!isIntro ? (
-            <div className="shrink-0 flex items-center gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar">
-              {QUICK_CHIPS.map((chip) => (
-                <button
-                  key={chip.label}
-                  type="button"
-                  onClick={() => onSendMessage(chip.prompt)}
-                  className="rounded-full border border-[#AEC3B0]/25 bg-[#223D2B]/70 px-2.5 py-1 sm:px-3.5 sm:py-1.5 text-[11px] sm:text-xs font-medium text-[#E3EED4] hover:bg-[#375534] hover:border-[#E3EED4]/50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                >
-                  {chip.label}
-                </button>
-              ))}
+            <div className="shrink-0 flex items-center gap-1.5 min-w-0">
+              <button
+                type="button"
+                onClick={() => scrollQuickChips(-1)}
+                disabled={!chipsScrollState.canLeft}
+                aria-label="Scroll quick actions left"
+                title="Scroll left"
+                className="shrink-0 inline-flex items-center justify-center w-7 h-7 sm:w-8 sm:h-8 rounded-lg border border-[#AEC3B0]/25 bg-[#0F2A1D]/80 text-[#E3EED4] hover:bg-[#375534] hover:border-[#E3EED4]/50 disabled:opacity-30 disabled:cursor-default transition-colors cursor-pointer"
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </button>
+
+              <div
+                ref={quickChipsRef}
+                className="flex-1 min-w-0 flex items-center gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar touch-pan-x py-0.5"
+              >
+                {QUICK_CHIPS.map((chip) => (
+                  <button
+                    key={chip.label}
+                    type="button"
+                    onClick={() => onSendMessage(chip.prompt)}
+                    className="rounded-lg border border-[#AEC3B0]/25 bg-[#223D2B]/70 px-2.5 py-1 sm:px-3.5 sm:py-1.5 text-[11px] sm:text-xs font-medium text-[#E3EED4] hover:bg-[#375534] hover:border-[#E3EED4]/50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    {chip.label}
+                  </button>
+                ))}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => scrollQuickChips(1)}
+                disabled={!chipsScrollState.canRight}
+                aria-label="Scroll quick actions right"
+                title="Scroll right"
+                className="shrink-0 inline-flex items-center justify-center w-7 h-7 sm:w-8 sm:h-8 rounded-lg border border-[#AEC3B0]/25 bg-[#0F2A1D]/80 text-[#E3EED4] hover:bg-[#375534] hover:border-[#E3EED4]/50 disabled:opacity-30 disabled:cursor-default transition-colors cursor-pointer"
+              >
+                <ChevronRight className="w-4 h-4" />
+              </button>
             </div>
           ) : (
             <div className="lg:hidden shrink-0 flex items-center gap-2">
@@ -680,6 +773,145 @@ export const HomePage: React.FC<HomePageProps> = ({
                     <RotateCw className="w-3.5 h-3.5" />
                   </button>
                 </div>
+              )}
+            </div>
+          )}
+
+          {/* Contextual Lecture Time Player Bar — shown only when a lecture is loading or active */}
+          {activeLecture && (
+            <div className="shrink-0 rounded-xl bg-[#0F2A1D] border border-[#E3EED4]/35 px-3 py-2 space-y-1.5">
+              {activeLecture.status === 'loading' ? (
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Loader2 className="w-3.5 h-3.5 text-[#E3EED4] animate-spin shrink-0" />
+                    <span className="text-xs font-semibold text-[#E3EED4] truncate">
+                      Preparing Lecture Time: {activeLecture.topic}...
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={onStopLecture}
+                    aria-label="Cancel lecture preparation"
+                    className="h-7 px-2 inline-flex items-center justify-center rounded-lg border border-[#AEC3B0]/25 bg-[#223D2B]/80 text-[11px] font-semibold text-[#AEC3B0] hover:text-white cursor-pointer shrink-0"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              ) : (
+                <>
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <GraduationCap className="w-4 h-4 text-[#E3EED4] shrink-0" />
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5 text-xs font-bold text-[#F5F9EF] truncate">
+                          <span className="truncate">{activeLecture.title}</span>
+                          <span className="text-[11px] font-semibold text-[#AEC3B0] shrink-0 tabular-nums">
+                            · {activeLecture.currentIndex + 1}/{activeLecture.segments.length}
+                          </span>
+                        </div>
+                        <div className="text-[11px] text-[#AEC3B0] truncate">
+                          {activeLecture.status === 'completed'
+                            ? 'Lecture complete'
+                            : activeLecture.status === 'paused'
+                            ? `Paused · ${activeLecture.segments[activeLecture.currentIndex]?.heading || ''}`
+                            : activeLecture.segments[activeLecture.currentIndex]?.heading || activeLecture.category}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => onJumpLectureSegment(activeLecture.currentIndex - 1)}
+                        disabled={activeLecture.currentIndex <= 0}
+                        aria-label="Previous lecture chapter"
+                        title="Previous part"
+                        className="h-8 w-8 inline-flex items-center justify-center rounded-lg border border-[#AEC3B0]/20 bg-[#223D2B]/70 text-[#E3EED4] hover:bg-[#375534] disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer transition-colors"
+                      >
+                        <SkipBack className="w-3.5 h-3.5" />
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={onToggleLecturePause}
+                        aria-label={
+                          activeLecture.status === 'playing'
+                            ? 'Pause lecture'
+                            : activeLecture.status === 'completed'
+                            ? 'Replay lecture'
+                            : 'Resume lecture'
+                        }
+                        title={
+                          activeLecture.status === 'playing'
+                            ? 'Pause lecture'
+                            : activeLecture.status === 'completed'
+                            ? 'Replay lecture from Part 1'
+                            : 'Resume lecture'
+                        }
+                        className="h-8 px-2.5 inline-flex items-center justify-center gap-1 rounded-lg bg-[#E3EED4] text-[#0F2A1D] text-xs font-bold hover:bg-[#F5F9EF] cursor-pointer transition-colors"
+                      >
+                        {activeLecture.status === 'playing' ? (
+                          <Pause className="w-3.5 h-3.5 fill-current" />
+                        ) : (
+                          <Play className="w-3.5 h-3.5 fill-current" />
+                        )}
+                        <span className="hidden sm:inline">
+                          {activeLecture.status === 'playing'
+                            ? 'Pause'
+                            : activeLecture.status === 'completed'
+                            ? 'Replay'
+                            : 'Resume'}
+                        </span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => onJumpLectureSegment(activeLecture.currentIndex + 1)}
+                        disabled={activeLecture.currentIndex >= activeLecture.segments.length - 1}
+                        aria-label="Next lecture chapter"
+                        title="Next part"
+                        className="h-8 w-8 inline-flex items-center justify-center rounded-lg border border-[#AEC3B0]/20 bg-[#223D2B]/70 text-[#E3EED4] hover:bg-[#375534] disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer transition-colors"
+                      >
+                        <SkipForward className="w-3.5 h-3.5" />
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={onStopLecture}
+                        aria-label="End Lecture Time"
+                        title="End Lecture Time"
+                        className="h-8 w-8 inline-flex items-center justify-center rounded-lg border border-[#D97757]/40 bg-[#D97757]/15 text-[#D97757] hover:bg-[#D97757]/30 hover:text-white cursor-pointer transition-colors"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Interactive Chapter Progress Segments */}
+                  <div className="flex items-center gap-1" role="group" aria-label="Lecture chapters">
+                    {activeLecture.segments.map((seg, idx) => {
+                      const isDone =
+                        activeLecture.status === 'completed' || idx < activeLecture.currentIndex;
+                      const isCurrent =
+                        activeLecture.status !== 'completed' && idx === activeLecture.currentIndex;
+                      return (
+                        <button
+                          key={seg.index}
+                          type="button"
+                          onClick={() => onJumpLectureSegment(idx)}
+                          title={`Part ${seg.index}: ${seg.heading}`}
+                          className={`h-1.5 flex-1 rounded-full transition-colors cursor-pointer ${
+                            isCurrent
+                              ? 'bg-[#E3EED4]'
+                              : isDone
+                              ? 'bg-[#6B9071]'
+                              : 'bg-[#AEC3B0]/20 hover:bg-[#AEC3B0]/40'
+                          }`}
+                        />
+                      );
+                    })}
+                  </div>
+                </>
               )}
             </div>
           )}

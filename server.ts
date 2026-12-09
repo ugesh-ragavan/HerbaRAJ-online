@@ -99,7 +99,8 @@ const HERBA_TOOLS: FunctionDeclaration[] = [
   },
   {
     name: 'edit_customer',
-    description: 'Update an existing customer profile by customer name or id.',
+    description:
+      'Update an existing customer profile by name (name, email, phone, age, dob, gender, height_cm, current_weight_kg, goal, status, latest_feeling, notes). If updating weight or body composition metrics, update_customer_parameters is preferred; calling edit_customer with current_weight_kg also syncs today body reading automatically.',
     parameters: {
       type: Type.OBJECT,
       properties: {
@@ -299,7 +300,7 @@ const HERBA_TOOLS: FunctionDeclaration[] = [
   {
     name: 'update_customer_parameters',
     description:
-      'Autonomously update any combination of a customer profile details (age, dob, gender, height_cm, email, phone, goal, status, latest_feeling, notes, starting_weight_kg, current_weight_kg) AND/OR record new body-composition scale parameters (body_weight_kg, bmr_kcal, bmi, body_fat_percent, visceral_fat, subcutaneous_fat_percent, muscle_rate_percent, body_water_percent, protein_mass_kg, bone_mass_kg, metabolic_age, muscle_mass_kg, weight_without_fat_kg, skeletal_muscle_mass_kg, obesity_level, obesity_grade, measured_at) in a single voice command.',
+      'PRIMARY tool to update a customer weight, body composition metrics, or profile fields immediately in one call. Always call this tool BEFORE confirming any weight or metric update to the coach. Syncs both the customer profile weight and today body reading immediately on screen.',
     parameters: {
       type: Type.OBJECT,
       properties: {
@@ -372,6 +373,34 @@ const HERBA_TOOLS: FunctionDeclaration[] = [
     },
   },
   {
+    name: 'send_customer_whatsapp',
+    description:
+      'Prepare a pre-filled WhatsApp message (wellness progress report, recognition certificate, follow-up reminder, or custom coaching message) for a customer using the coach WhatsApp account, normalizing their phone number with the coach default country code (+91 by default), and open the WhatsApp Dispatch dialog on screen with PNG/PDF report card export and 1-click Open in WhatsApp.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        customer_name: { type: Type.STRING, description: 'Customer name to message on WhatsApp (or "active" for current customer).' },
+        message_type: {
+          type: Type.STRING,
+          description: 'report, certificate, followup, or custom (default report). Use followup for reminders/check-ins.',
+        },
+        custom_message: {
+          type: Type.STRING,
+          description: 'Optional custom reminder note or message body spoken by the coach.',
+        },
+        coach_note: {
+          type: Type.STRING,
+          description: 'Optional coach encouragement note appended to a report or certificate.',
+        },
+        language: {
+          type: Type.STRING,
+          description: 'Optional language override: "ta-IN" for Tamil or "en" for English. Defaults to coach speech language.',
+        },
+      },
+      required: ['customer_name'],
+    },
+  },
+  {
     name: 'navigate_to_section',
     description:
       'Hands-free navigation to any app section or customer subpage (home, customers, metrics, insights, photos, reports, followups, products, settings), optionally focusing a specific customer.',
@@ -415,6 +444,92 @@ const HERBA_TOOLS: FunctionDeclaration[] = [
       required: ['customer_name', 'format'],
     },
   },
+  {
+    name: 'show_customer_metrics',
+    description:
+      'Display a sleek 5-second floating spotlight window on screen showing a customer latest body composition metrics (weight, ideal progress, BMI, body fat, muscle rate, visceral fat, BMR, metabolic age, and deltas) without leaving the current screen. Call this whenever the coach asks to see, check, or show a customer metrics or stats.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        customer_name: {
+          type: Type.STRING,
+          description: 'Customer name (leave blank or say "active" to show the currently active customer).',
+        },
+        pin: {
+          type: Type.BOOLEAN,
+          description: 'Set true only if the coach asks to pin or keep the metrics window open.',
+        },
+      },
+    },
+  },
+  {
+    name: 'get_followup_reminders',
+    description:
+      'Retrieve pending coaching follow-up reminders (overdue, due today, or upcoming) and pop up a 5-second floating reminder card on screen with quick Mark Done and Email buttons. Call whenever the coach asks to be reminded about follow-ups or who to check in with.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        customer_name: {
+          type: Type.STRING,
+          description: 'Optional customer name to filter reminders for a specific person.',
+        },
+        timeframe: {
+          type: Type.STRING,
+          description: 'today, overdue, week, or all (default all).',
+        },
+      },
+    },
+  },
+  {
+    name: 'update_coach_app_settings',
+    description:
+      'Change HerbaRAJ app options hands-free by voice: switch workspace mode (Assistant Mode or Coach Mode), speech language (auto, ta-IN, en-IN, en-US), Herba voice (Zephyr, Aoede, Kore, Puck, Charon, Fenrir, Leda, Orus), avatar style (minimal_boy, handsome_boy, cute_robot, holo_blob), or toggle spoken replies on/off.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        workspace_mode: { type: Type.STRING, description: 'Assistant Mode or Coach Mode.' },
+        speech_language: { type: Type.STRING, description: 'auto, ta-IN, en-IN, or en-US.' },
+        voice_name: { type: Type.STRING, description: 'Voice name such as Zephyr, Aoede, Kore, Puck, Charon, Fenrir.' },
+        speak_responses: { type: Type.BOOLEAN, description: 'true to speak replies aloud, false to silence Herba replies.' },
+        avatar_style: { type: Type.STRING, description: 'minimal_boy, handsome_boy, cute_robot, or holo_blob.' },
+      },
+    },
+  },
+  {
+    name: 'start_lecture_time',
+    description:
+      'Launch Herba Lecture Time: a 3-to-5 minute structured, segment-by-segment spoken lecture on any health, wellness, human body, physique, organ, first-aid, nutrition, or lifestyle topic. Call this immediately whenever the user says "lecture time" with a topic or asks for a full lecture/speech on a health/body/first-aid topic.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        topic: {
+          type: Type.STRING,
+          description: 'The health, wellness, human body, physique, organ, first-aid, or lifestyle topic to lecture on.',
+        },
+        duration_minutes: {
+          type: Type.NUMBER,
+          description: 'Preferred duration between 3 and 5 minutes (default 4).',
+        },
+      },
+      required: ['topic'],
+    },
+  },
+  {
+    name: 'lookup_herbaraj_help',
+    description:
+      'Look up accurate step-by-step help, instructions, voice commands, button locations, and troubleshooting for ANY HerbaRAJ feature or option (Live Voice, Mute Mic vs Voice Reply Off, Quick Actions, Customers, 16 Body Metrics, Scale Screenshot Scanner, 5-Second Spotlight, WhatsApp reminders & reports, Gmail loader, Reports & Certificates, Follow-ups, Photo Studio, Lecture Time, Product Catalog, Customer Intro Mode, Cloud Memory, Avatars, Backups, PWA install). Call this whenever the user asks what Herba/HerbaRAJ can do, how to use any feature, where to find an option, or needs troubleshooting.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        query: {
+          type: Type.STRING,
+          description:
+            'Feature name, question, or "all" for a full overview of everything HerbaRAJ can do (e.g., "whatsapp", "photo studio", "lecture time", "mute mic", "backup", "all").',
+        },
+      },
+      required: ['query'],
+    },
+  },
 ];
 
 const CUSTOMER_INTRO_TOOLS: FunctionDeclaration[] = [
@@ -443,6 +558,18 @@ const CUSTOMER_INTRO_TOOLS: FunctionDeclaration[] = [
     },
   },
   {
+    name: 'lookup_herbaraj_help',
+    description:
+      'Look up accurate help explaining what HerbaRAJ is and how its wellness journal features work (safe in Customer Intro Mode — never exposes any other customer data).',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        query: { type: Type.STRING },
+      },
+      required: ['query'],
+    },
+  },
+  {
     name: 'search_health_fitness_web',
     description:
       'Search the live internet STRICTLY for health, fitness, nutrition, wellness, or Herbalife product information without revealing any customer data.',
@@ -452,6 +579,19 @@ const CUSTOMER_INTRO_TOOLS: FunctionDeclaration[] = [
         query: { type: Type.STRING },
       },
       required: ['query'],
+    },
+  },
+  {
+    name: 'start_lecture_time',
+    description:
+      'Launch Herba Lecture Time: a 3-to-5 minute structured spoken lecture on any health, wellness, body, physique, organ, first-aid, or lifestyle topic without exposing any other customer data.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        topic: { type: Type.STRING },
+        duration_minutes: { type: Type.NUMBER },
+      },
+      required: ['topic'],
     },
   },
   {
@@ -480,6 +620,13 @@ const HEALTH_MODEL_LADDER = [
   'gemini-flash-lite-latest',
   'gemini-flash-latest',
   'gemini-4-hydrogen',
+];
+
+const LECTURE_MODEL_LADDER = [
+  'gemini-3.1-flash-lite',
+  'gemini-4-hydrogen',
+  'gemini-3.5-flash-lite',
+  'gemini-flash-latest',
 ];
 
 const modelCooldownUntil = new Map<string, number>();
@@ -942,6 +1089,138 @@ async function createServer() {
         error: parsed.message,
         retryable: parsed.isTransient,
         authError: parsed.isAuth,
+      });
+    }
+  });
+
+  // 3b. Token-Optimized Single-Shot Lecture Time Generator (1 lightweight Flash-Lite call -> 5 spoken 45-60s segments)
+  const LECTURE_SYSTEM_INSTRUCTION = [
+    'You are HerbaRAJ (Herba), an engaging, accurate wellness educator delivering "Lecture Time".',
+    'STRICT TOPIC SCOPE: ONLY topics related to human health, wellness, human body, anatomy, organs, physique, exercise, fitness, nutrition, hydration, sleep, mental wellbeing, first aid, or healthy lifestyle habits.',
+    'If the requested topic is clearly outside this scope (e.g., politics, coding, crypto, movies, celebrity news, finance, cars, sports scores), set allowed=false, explain politely in rejection_reason, and return an empty segments array.',
+    'When allowed=true, create a single cohesive spoken lecture divided into exactly 5 sequential segments (or 4 if duration_minutes is 3):',
+    '  - Segment 1: Warm hook & why this topic matters in everyday life.',
+    '  - Segment 2: How the body / physiology / core mechanism works in clear everyday language.',
+    '  - Segment 3: Practical real-world habits, signs to watch, or step-by-step technique (for first aid: clear safe steps).',
+    '  - Segment 4: Common myths, mistakes to avoid, and smart optimizations.',
+    '  - Segment 5: Actionable 7-day takeaway plan & encouraging closing.',
+    'SPEECH PACING & TOKEN BUDGET:',
+    '  - Each segment spoken_script MUST be 105 to 135 words (~45 to 55 seconds of natural speech, totaling ~4 to 5 minutes across all 5 segments).',
+    '  - Write strictly for spoken delivery: natural contractions, warm transitions ("Now let us look at...", "Next..."), zero markdown bullets, zero asterisks, zero headings inside spoken_script.',
+    '  - Never diagnose, prescribe medication, or claim cures. For First Aid topics, always remind listeners to call emergency services immediately for severe or life-threatening emergencies.',
+  ].join('\n');
+
+  app.post('/api/herba/lecture', async (req, res) => {
+    try {
+      if (!getApiKey()) {
+        return res.status(401).json({
+          allowed: false,
+          error: 'GEMINI_API_KEY is missing in Settings > Secrets.',
+        });
+      }
+
+      const body = req.body as {
+        topic?: string;
+        durationMinutes?: number;
+        language?: string;
+      };
+      const rawTopic = String(body.topic || '').trim().slice(0, 220);
+      if (!rawTopic || rawTopic.length < 2) {
+        return res.status(400).json({ allowed: false, error: 'Please specify a health or wellness lecture topic.' });
+      }
+
+      if (OFF_TOPIC_FAST_BLOCK.test(rawTopic)) {
+        return res.json({
+          allowed: false,
+          rejection_reason:
+            'Lecture Time is dedicated to health, wellness, human body, organs, physique, first aid, and lifestyle topics. Pick any topic in those areas and I will deliver a full 3 to 5 minute talk!',
+          segments: [],
+        });
+      }
+
+      const durationMinutes = Math.max(3, Math.min(5, Math.round(Number(body.durationMinutes) || 4)));
+      const segmentCount = durationMinutes <= 3 ? 4 : 5;
+      const lang = String(body.language || 'auto');
+      const wantsTamil = lang === 'ta-IN' || /[\u0B80-\u0BFF]/.test(rawTopic);
+      const langInstruction = wantsTamil
+        ? 'Write all headings, spoken_script, and takeaways in warm, natural, everyday spoken Tamil (தமிழ் script, authentic Tamil Nadu educator tone, keeping medical terms clear).'
+        : 'Write in warm, clear, natural spoken English suitable for a wellness audience.';
+
+      const { result: response, modelUsed } = await generateWithFallback(
+        LECTURE_MODEL_LADDER,
+        (client, model) =>
+          client.models.generateContent({
+            model,
+            contents: `Lecture topic: "${rawTopic}"\nTarget duration: ${durationMinutes} minutes (${segmentCount} spoken segments of ~45-55 seconds each).\n${langInstruction}`,
+            config: {
+              systemInstruction: LECTURE_SYSTEM_INSTRUCTION,
+              responseMimeType: 'application/json',
+              responseSchema: {
+                type: Type.OBJECT,
+                properties: {
+                  allowed: { type: Type.BOOLEAN },
+                  rejection_reason: { type: Type.STRING, nullable: true },
+                  title: { type: Type.STRING },
+                  category: { type: Type.STRING },
+                  estimated_minutes: { type: Type.NUMBER },
+                  disclaimer: { type: Type.STRING, nullable: true },
+                  segments: {
+                    type: Type.ARRAY,
+                    items: {
+                      type: Type.OBJECT,
+                      properties: {
+                        index: { type: Type.INTEGER },
+                        heading: { type: Type.STRING },
+                        spoken_script: { type: Type.STRING },
+                        takeaway: { type: Type.STRING },
+                      },
+                      required: ['index', 'heading', 'spoken_script', 'takeaway'],
+                    },
+                  },
+                },
+                required: ['allowed', 'title', 'category', 'estimated_minutes', 'segments'],
+              },
+            },
+          })
+      );
+
+      const parsed = JSON.parse((response.text || '{}').trim()) as {
+        allowed?: boolean;
+        rejection_reason?: string | null;
+        title?: string;
+        category?: string;
+        estimated_minutes?: number;
+        disclaimer?: string | null;
+        segments?: Array<{ index: number; heading: string; spoken_script: string; takeaway: string }>;
+      };
+
+      const usage = response.usageMetadata;
+      return res.json({
+        allowed: Boolean(parsed.allowed && Array.isArray(parsed.segments) && parsed.segments.length > 0),
+        rejection_reason: parsed.rejection_reason || null,
+        title: parsed.title || rawTopic,
+        category: parsed.category || 'Health & Wellness',
+        estimated_minutes: parsed.estimated_minutes || durationMinutes,
+        disclaimer: parsed.disclaimer || null,
+        segments: (parsed.segments || []).slice(0, 6).map((s, idx) => ({
+          index: idx + 1,
+          heading: String(s.heading || `Part ${idx + 1}`).trim(),
+          spoken_script: String(s.spoken_script || '').trim(),
+          takeaway: String(s.takeaway || '').trim(),
+        })),
+        modelUsed,
+        usage: {
+          promptTokens: usage?.promptTokenCount || 0,
+          outputTokens: usage?.candidatesTokenCount || 0,
+          totalTokens: usage?.totalTokenCount || 0,
+        },
+      });
+    } catch (err: unknown) {
+      const parsed = parseGeminiError(err);
+      console.error('[HerbaRAJ /api/herba/lecture]', parsed.statusCode, parsed.message);
+      return res.status(parsed.statusCode).json({
+        allowed: false,
+        error: parsed.message,
       });
     }
   });

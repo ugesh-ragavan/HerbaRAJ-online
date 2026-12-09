@@ -26,6 +26,7 @@ import {
   googleSwitchProvider,
 } from './firebase';
 import type {
+  ActiveLecture,
   AvatarEmotion,
   BodyCompositionReading,
   CatalogProduct,
@@ -43,6 +44,7 @@ import type {
   PendingConfirmation,
   SavedReport,
   TranscriptEntry,
+  VoiceSpotlightPayload,
 } from './types';
 import { createSeedDatabase, saveDatabase } from './services/storage';
 import { mergeReadingsForDate, normalizeReadingDate } from './utils/readingUtils';
@@ -84,6 +86,7 @@ import {
   buildSystemPrompt,
   executeHerbaTool,
   extractReadingFromImage,
+  parseDirectLectureCommand,
   type ToolExecutionContext,
 } from './services/herbaBrain';
 import { HerbaVoiceEngine } from './services/voiceEngine';
@@ -102,6 +105,11 @@ import {
   VoiceEmailDispatchModal,
   type VoiceEmailDraftPayload,
 } from './components/VoiceEmailDispatchModal';
+import {
+  VoiceWhatsAppDispatchModal,
+  type VoiceWhatsAppDraftPayload,
+} from './components/VoiceWhatsAppDispatchModal';
+import { VoiceSpotlightOverlay } from './components/VoiceSpotlightOverlay';
 import { HomePage } from './pages/HomePage';
 import { CustomersPage } from './pages/CustomersPage';
 import { ReportsPage } from './pages/ReportsPage';
@@ -124,6 +132,52 @@ const EMPTY_MEMORY: HerbaMemory = {
   lastSessionSummary: '',
   lastActiveCustomerId: '',
 };
+
+interface CachedLecturePayload {
+  key: string;
+  title: string;
+  category: string;
+  estimatedMinutes: number;
+  disclaimer: string | null;
+  segments: ActiveLecture['segments'];
+  cachedAt: number;
+}
+
+const LECTURE_CACHE_KEY = 'herbaraj_lecture_cache_v1';
+const MAX_CACHED_LECTURES = 12;
+
+function buildLectureCacheKey(topic: string, duration: number, language: string): string {
+  const normTopic = topic
+    .toLowerCase()
+    .replace(/[^a-z0-9\u0B80-\u0BFF]+/g, ' ')
+    .trim();
+  return `${normTopic}|${duration}|${language || 'auto'}`;
+}
+
+function getCachedLecture(topic: string, duration: number, language: string): CachedLecturePayload | null {
+  try {
+    const raw = window.localStorage.getItem(LECTURE_CACHE_KEY);
+    if (!raw) return null;
+    const list = JSON.parse(raw) as CachedLecturePayload[];
+    if (!Array.isArray(list)) return null;
+    const key = buildLectureCacheKey(topic, duration, language);
+    return list.find((item) => item.key === key && Array.isArray(item.segments) && item.segments.length > 0) || null;
+  } catch {
+    return null;
+  }
+}
+
+function saveCachedLecture(entry: CachedLecturePayload): void {
+  try {
+    const raw = window.localStorage.getItem(LECTURE_CACHE_KEY);
+    const existing = raw ? (JSON.parse(raw) as CachedLecturePayload[]) : [];
+    const filtered = Array.isArray(existing) ? existing.filter((i) => i.key !== entry.key) : [];
+    const next = [entry, ...filtered].slice(0, MAX_CACHED_LECTURES);
+    window.localStorage.setItem(LECTURE_CACHE_KEY, JSON.stringify(next));
+  } catch {
+    // ignore storage quota errors
+  }
+}
 
 export default function App() {
   // Firebase Coach Auth & Cloud Workspace State
@@ -185,6 +239,13 @@ export default function App() {
   const [voiceMode, setVoiceMode] = useState<'off' | 'live' | 'webspeech'>('off');
   const [isMuted, setIsMuted] = useState(false);
 
+  // Lecture Time Mode (token- and TTS-credit-optimized chapter player)
+  const [activeLecture, setActiveLecture] = useState<ActiveLecture | null>(null);
+  const activeLectureRef = useRef<ActiveLecture | null>(null);
+  activeLectureRef.current = activeLecture;
+  const lectureRunIdRef = useRef<number>(0);
+  const awaitingLectureTopicRef = useRef<boolean>(false);
+
   // Privacy-locked Customer Introduction Mode
   const [handoffDraft, setHandoffDraft] = useState<HandoffDraft | null>(null);
   const handoffRef = useRef<HandoffDraft | null>(null);
@@ -210,6 +271,9 @@ export default function App() {
   });
   const [photoStudioCustomer, setPhotoStudioCustomer] = useState<Customer | null>(null);
   const [voiceEmailDraft, setVoiceEmailDraft] = useState<VoiceEmailDraftPayload | null>(null);
+  const [voiceWhatsAppDraft, setVoiceWhatsAppDraft] = useState<VoiceWhatsAppDraftPayload | null>(null);
+  const [voiceSpotlight, setVoiceSpotlight] = useState<VoiceSpotlightPayload | null>(null);
+  const applySettingsRef = useRef<((nextSettings: EngineSettings) => void) | null>(null);
   const [reportVoiceOverride, setReportVoiceOverride] = useState<{
     reportType?: 'summary' | 'certificate';
     coachNote?: string;
@@ -223,8 +287,16 @@ export default function App() {
   const voiceRef = useRef<HerbaVoiceEngine | null>(null);
   const fallbackAudioLevelRef = useRef<number>(0);
 
-  // Keep dbRef synced & cache locally
+  // Keep dbRef synced immediately & cache locally so sequential tool updates never read stale state
   const updateDb = useCallback((updater: (prev: HerbaDatabase) => HerbaDatabase) => {
+    const current = dbRef.current;
+    if (current) {
+      const next = updater(current);
+      dbRef.current = next;
+      setDb(next);
+      void saveDatabase(next);
+      return;
+    }
     setDb((prev) => {
       if (!prev) return prev;
       const next = updater(prev);
@@ -339,6 +411,10 @@ export default function App() {
       unsub = onAuthStateChanged(auth, async (user) => {
         if (!active) return;
         if (!user) {
+          lectureRunIdRef.current += 1;
+          awaitingLectureTopicRef.current = false;
+          activeLectureRef.current = null;
+          setActiveLecture(null);
           voiceRef.current?.stopAll();
           setIsVoiceActive(false);
           setIsVoiceConnecting(false);
@@ -442,6 +518,10 @@ export default function App() {
   };
 
   const handleSignOut = async () => {
+    lectureRunIdRef.current += 1;
+    awaitingLectureTopicRef.current = false;
+    activeLectureRef.current = null;
+    setActiveLecture(null);
     voiceRef.current?.stopAll();
     setIsVoiceActive(false);
     setIsVoiceConnecting(false);
@@ -453,6 +533,10 @@ export default function App() {
   };
 
   const handleSwitchAccount = async () => {
+    lectureRunIdRef.current += 1;
+    awaitingLectureTopicRef.current = false;
+    activeLectureRef.current = null;
+    setActiveLecture(null);
     voiceRef.current?.stopAll();
     setIsVoiceActive(false);
     setIsVoiceConnecting(false);
@@ -879,9 +963,398 @@ export default function App() {
     }
   }, []);
 
+  // Lecture Time Playback Orchestrator (on-demand 1-chapter TTS, zero wasted credits if stopped early)
+  const playLectureFromIndex = useCallback(async (lecture: ActiveLecture, startIdx: number) => {
+    const runId = ++lectureRunIdRef.current;
+
+    for (let i = startIdx; i < lecture.segments.length; i++) {
+      if (lectureRunIdRef.current !== runId) return;
+
+      const seg = lecture.segments[i];
+      const updatedState: ActiveLecture = {
+        ...(activeLectureRef.current && activeLectureRef.current.id === lecture.id
+          ? activeLectureRef.current
+          : lecture),
+        currentIndex: i,
+        status: 'playing',
+      };
+      activeLectureRef.current = updatedState;
+      setActiveLecture(updatedState);
+      setAvatarEmotion(i === 0 ? 'excited' : 'caring');
+
+      // Render chapter script in-memory only (do not bloat Firestore chat collection)
+      const segEntryId = `${lecture.id}-seg-${i}`;
+      const segText = `Part ${seg.index}/${lecture.segments.length} — ${seg.heading}\n${seg.spoken_script}${
+        seg.takeaway ? `\nKey takeaway: ${seg.takeaway}` : ''
+      }`;
+      setTranscript((prev) => {
+        if (prev.some((m) => m.id === segEntryId)) return prev;
+        return [
+          ...prev,
+          {
+            id: segEntryId,
+            role: 'herba' as const,
+            text: segText,
+            timestamp: new Date().toISOString(),
+          },
+        ].slice(-MAX_CLOUD_CHAT_MESSAGES);
+      });
+
+      const currentSettings = dbRef.current?.settings;
+      const completed = await voiceRef.current?.speakLectureSegment(seg.spoken_script, {
+        voiceName: currentSettings?.voiceName || 'Zephyr',
+        language: currentSettings?.speechLanguage || 'auto',
+      });
+
+      if (lectureRunIdRef.current !== runId || !completed) {
+        return;
+      }
+
+      if (i + 1 < lecture.segments.length) {
+        await new Promise((resolve) => window.setTimeout(resolve, 550));
+        if (lectureRunIdRef.current !== runId) return;
+      }
+    }
+
+    if (lectureRunIdRef.current !== runId) return;
+    const finishedLecture: ActiveLecture = {
+      ...(activeLectureRef.current && activeLectureRef.current.id === lecture.id
+        ? activeLectureRef.current
+        : lecture),
+      currentIndex: Math.max(0, lecture.segments.length - 1),
+      status: 'completed',
+    };
+    activeLectureRef.current = finishedLecture;
+    setActiveLecture(finishedLecture);
+    setHerbaState('completed');
+    setStatusDetail('');
+    setAvatarEmotion('happy');
+    setTranscript((prev) =>
+      [
+        ...prev,
+        {
+          id: `${lecture.id}-done`,
+          role: 'system' as const,
+          text: `Lecture Time complete — "${lecture.title}". Ask any follow-up question or say "Lecture time" for a new topic.`,
+          timestamp: new Date().toISOString(),
+        },
+      ].slice(-MAX_CLOUD_CHAT_MESSAGES)
+    );
+  }, []);
+
+  const startLecture = useCallback(
+    async (
+      rawTopic: string,
+      durationMinutes = 4
+    ): Promise<{ ok: boolean; message: string; title?: string; segmentsCount?: number }> => {
+      const cleanTopic = rawTopic.trim();
+      if (!cleanTopic) {
+        return {
+          ok: false,
+          message:
+            'Please share a health, wellness, human body, organ, physique, first-aid, or lifestyle topic for Lecture Time.',
+        };
+      }
+
+      const clampedDuration = Math.max(3, Math.min(5, Math.round(durationMinutes || 4)));
+      lectureRunIdRef.current += 1;
+      awaitingLectureTopicRef.current = false;
+      abortRef.current?.abort();
+
+      // Auto-pause Gemini Live WebSocket during Lecture Time so 0 real-time Live audio tokens are consumed
+      const wasVoiceRunning = Boolean(voiceRef.current?.isVoiceRunning());
+      if (wasVoiceRunning) {
+        voiceRef.current?.stopAll();
+        setIsVoiceActive(false);
+        setIsVoiceConnecting(false);
+        setVoiceMode('off');
+        setIsMuted(false);
+      } else {
+        voiceRef.current?.stopPlaybackOnly();
+      }
+      voiceRef.current?.unlockAudio();
+      setActivePage('home');
+
+      const lectureId = `lec-${Date.now()}`;
+      const loadingLecture: ActiveLecture = {
+        id: lectureId,
+        topic: cleanTopic,
+        title: cleanTopic,
+        category: 'Preparing chapters...',
+        estimatedMinutes: clampedDuration,
+        segments: [],
+        currentIndex: 0,
+        status: 'loading',
+      };
+      activeLectureRef.current = loadingLecture;
+      setActiveLecture(loadingLecture);
+      setHerbaState('thinking');
+      setStatusDetail('Preparing lecture');
+
+      if (wasVoiceRunning) {
+        setTranscript((prev) =>
+          [
+            ...prev,
+            {
+              id: `lec-pause-live-${Date.now()}`,
+              role: 'system' as const,
+              text: 'Live mic paused during Lecture Time to save voice tokens. Tap Start Voice anytime after the lecture.',
+              timestamp: new Date().toISOString(),
+            },
+          ].slice(-MAX_CLOUD_CHAT_MESSAGES)
+        );
+      }
+
+      try {
+        const currentDb = dbRef.current;
+        const lectureLang = currentDb?.settings.speechLanguage || 'auto';
+
+        // Check local lecture cache first so repeating recent topics costs 0 Gemini API calls
+        const cached = getCachedLecture(cleanTopic, clampedDuration, lectureLang);
+        if (cached) {
+          const cachedLecture: ActiveLecture = {
+            id: lectureId,
+            topic: cleanTopic,
+            title: cached.title,
+            category: cached.category,
+            estimatedMinutes: cached.estimatedMinutes,
+            disclaimer: cached.disclaimer,
+            segments: cached.segments,
+            currentIndex: 0,
+            status: 'playing',
+            tokensUsed: 0,
+          };
+          activeLectureRef.current = cachedLecture;
+          setActiveLecture(cachedLecture);
+          setTranscript((prev) =>
+            [
+              ...prev,
+              {
+                id: `${lectureId}-outline`,
+                role: 'herba' as const,
+                text: `Lecture Time (Cached): ${cachedLecture.title} (${cachedLecture.category} · ~${cachedLecture.estimatedMinutes} min · ${cachedLecture.segments.length} parts)${
+                  cachedLecture.disclaimer ? `\nNote: ${cachedLecture.disclaimer}` : ''
+                }\nChapters: ${cachedLecture.segments.map((s) => `${s.index}. ${s.heading}`).join(' · ')}`,
+                timestamp: new Date().toISOString(),
+                toolsUsed: ['start_lecture_time'],
+              },
+            ].slice(-MAX_CLOUD_CHAT_MESSAGES)
+          );
+          void playLectureFromIndex(cachedLecture, 0);
+          return {
+            ok: true,
+            message: `Started Lecture Time on ${cachedLecture.title} from local cache.`,
+            title: cachedLecture.title,
+            segmentsCount: cachedLecture.segments.length,
+          };
+        }
+
+        const res = await fetch('/api/herba/lecture', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            topic: cleanTopic,
+            durationMinutes: clampedDuration,
+            language: lectureLang,
+          }),
+        });
+
+        const data = (await res.json().catch(() => ({}))) as {
+          allowed?: boolean;
+          rejection_reason?: string | null;
+          title?: string;
+          category?: string;
+          estimated_minutes?: number;
+          disclaimer?: string | null;
+          segments?: ActiveLecture['segments'];
+          modelUsed?: string;
+          usage?: { promptTokens: number; outputTokens: number; totalTokens: number };
+          error?: string;
+        };
+
+        // Guard if user canceled/replaced while loading
+        if (activeLectureRef.current?.id !== lectureId) {
+          return { ok: false, message: 'Lecture preparation was canceled.' };
+        }
+
+        if (data.usage) {
+          updateDb((prev) => ({
+            ...prev,
+            telemetry: {
+              ...prev.telemetry,
+              totalRequests: prev.telemetry.totalRequests + 1,
+              succeededRequests: prev.telemetry.succeededRequests + (res.ok ? 1 : 0),
+              errorCount: prev.telemetry.errorCount + (res.ok ? 0 : 1),
+              promptTokens: prev.telemetry.promptTokens + (data.usage?.promptTokens || 0),
+              outputTokens: prev.telemetry.outputTokens + (data.usage?.outputTokens || 0),
+              totalTokens: prev.telemetry.totalTokens + (data.usage?.totalTokens || 0),
+              lastModel: data.modelUsed || prev.telemetry.lastModel,
+              lastStatus: data.allowed ? 'Lecture prepared' : 'Lecture filtered',
+            },
+          }));
+        }
+
+        if (!res.ok || !data.allowed || !Array.isArray(data.segments) || data.segments.length === 0) {
+          activeLectureRef.current = null;
+          setActiveLecture(null);
+          setHerbaState('idle');
+          setStatusDetail('');
+          const reason =
+            data.rejection_reason ||
+            data.error ||
+            'Lecture Time only covers health, wellness, human body, physique, organs, first aid, nutrition, and lifestyle topics.';
+          setTranscript((prev) =>
+            [
+              ...prev,
+              {
+                id: `lec-rej-${Date.now()}`,
+                role: 'herba' as const,
+                text: reason,
+                timestamp: new Date().toISOString(),
+              },
+            ].slice(-MAX_CLOUD_CHAT_MESSAGES)
+          );
+          if (currentDb?.settings.speakResponses) {
+            void voiceRef.current?.speakText(
+              reason,
+              currentDb.settings.voiceName,
+              currentDb.settings.speechLanguage || 'auto'
+            );
+          }
+          return { ok: false, message: reason };
+        }
+
+        const readyLecture: ActiveLecture = {
+          id: lectureId,
+          topic: cleanTopic,
+          title: data.title || cleanTopic,
+          category: data.category || 'Health & Wellness',
+          estimatedMinutes: data.estimated_minutes || clampedDuration,
+          disclaimer: data.disclaimer || null,
+          segments: data.segments,
+          currentIndex: 0,
+          status: 'playing',
+          tokensUsed: data.usage?.totalTokens || 0,
+        };
+        activeLectureRef.current = readyLecture;
+        setActiveLecture(readyLecture);
+
+        // Cache locally (max 12 lectures) so replaying the same topic costs 0 API calls
+        saveCachedLecture({
+          key: buildLectureCacheKey(cleanTopic, clampedDuration, lectureLang),
+          title: readyLecture.title,
+          category: readyLecture.category,
+          estimatedMinutes: readyLecture.estimatedMinutes,
+          disclaimer: readyLecture.disclaimer || null,
+          segments: readyLecture.segments,
+          cachedAt: Date.now(),
+        });
+
+        // Store 1 compact lecture outline entry to Firestore (chapter scripts stay in-memory only)
+        const outlineEntry: TranscriptEntry = {
+          id: `${lectureId}-outline`,
+          role: 'herba',
+          text: `Lecture Time: ${readyLecture.title} (${readyLecture.category} · ~${readyLecture.estimatedMinutes} min · ${readyLecture.segments.length} parts)${
+            readyLecture.disclaimer ? `\nNote: ${readyLecture.disclaimer}` : ''
+          }\nChapters: ${readyLecture.segments.map((s) => `${s.index}. ${s.heading}`).join(' · ')}`,
+          timestamp: new Date().toISOString(),
+          toolsUsed: ['start_lecture_time'],
+        };
+        setTranscript((prev) => [...prev, outlineEntry].slice(-MAX_CLOUD_CHAT_MESSAGES));
+        const uid = authUserRef.current?.uid;
+        if (uid && !handoffRef.current?.active) {
+          persistChatMessageWithPrune(uid, outlineEntry);
+        }
+
+        void playLectureFromIndex(readyLecture, 0);
+        return {
+          ok: true,
+          message: `Started Lecture Time on ${readyLecture.title}.`,
+          title: readyLecture.title,
+          segmentsCount: readyLecture.segments.length,
+        };
+      } catch (err) {
+        if (activeLectureRef.current?.id === lectureId) {
+          activeLectureRef.current = null;
+          setActiveLecture(null);
+        }
+        setHerbaState('error');
+        setStatusDetail('Lecture error');
+        const msg = err instanceof Error ? err.message : 'Unable to prepare Lecture Time right now.';
+        setTranscript((prev) =>
+          [
+            ...prev,
+            {
+              id: `lec-err-${Date.now()}`,
+              role: 'herba' as const,
+              text: `I couldn't start Lecture Time just now: ${msg}. Please try again in a moment.`,
+              timestamp: new Date().toISOString(),
+            },
+          ].slice(-MAX_CLOUD_CHAT_MESSAGES)
+        );
+        return { ok: false, message: msg };
+      }
+    },
+    [playLectureFromIndex, persistChatMessageWithPrune, updateDb]
+  );
+
+  const handleToggleLecturePause = useCallback(() => {
+    const cur = activeLectureRef.current;
+    if (!cur || cur.status === 'loading') return;
+    if (cur.status === 'playing') {
+      lectureRunIdRef.current += 1;
+      voiceRef.current?.stopPlaybackOnly();
+      const paused: ActiveLecture = { ...cur, status: 'paused' };
+      activeLectureRef.current = paused;
+      setActiveLecture(paused);
+      setHerbaState('idle');
+      setStatusDetail('Lecture paused');
+      return;
+    }
+    const nextIdx = cur.status === 'completed' ? 0 : cur.currentIndex;
+    void playLectureFromIndex(cur, nextIdx);
+  }, [playLectureFromIndex]);
+
+  const handleJumpLectureSegment = useCallback(
+    (targetIdx: number) => {
+      const cur = activeLectureRef.current;
+      if (!cur || cur.segments.length === 0) return;
+      const clamped = Math.max(0, Math.min(cur.segments.length - 1, targetIdx));
+      lectureRunIdRef.current += 1;
+      voiceRef.current?.stopPlaybackOnly();
+      void playLectureFromIndex(cur, clamped);
+    },
+    [playLectureFromIndex]
+  );
+
+  const handleStopLecture = useCallback(() => {
+    lectureRunIdRef.current += 1;
+    awaitingLectureTopicRef.current = false;
+    voiceRef.current?.stopPlaybackOnly();
+    const hadLecture = Boolean(activeLectureRef.current);
+    activeLectureRef.current = null;
+    setActiveLecture(null);
+    setHerbaState(voiceRef.current?.isVoiceRunning() ? (isMuted ? 'muted' : 'listening') : 'idle');
+    setStatusDetail('');
+    if (hadLecture) {
+      setTranscript((prev) =>
+        [
+          ...prev,
+          {
+            id: `lec-stop-${Date.now()}`,
+            role: 'system' as const,
+            text: 'Lecture Time ended.',
+            timestamp: new Date().toISOString(),
+          },
+        ].slice(-MAX_CLOUD_CHAT_MESSAGES)
+      );
+    }
+  }, [isMuted]);
+
   const toolCtx = useMemo<ToolExecutionContext>(
     () => ({
       getDb: () => dbRef.current || createSeedDatabase(),
+      getActiveCustomerId: () => activeCustomerIdRef.current || '',
       addCustomer,
       updateCustomer: editCustomer,
       requestDeleteCustomer: (customer) => {
@@ -912,6 +1385,33 @@ export default function App() {
       openEmailDispatch: (draft) => {
         setVoiceEmailDraft(draft);
       },
+      openWhatsAppDispatch: (draft) => {
+        setVoiceWhatsAppDraft(draft);
+      },
+      showVoiceSpotlight: (payload) => {
+        setVoiceSpotlight(payload);
+      },
+      updateAppSettings: (patch) => {
+        if (patch.workspaceMode) {
+          setWorkspaceMode(patch.workspaceMode);
+        }
+        const curSettings = dbRef.current?.settings;
+        if (
+          curSettings &&
+          (patch.voiceName !== undefined ||
+            patch.speechLanguage !== undefined ||
+            patch.speakResponses !== undefined ||
+            patch.avatarStyle !== undefined)
+        ) {
+          applySettingsRef.current?.({
+            ...curSettings,
+            ...(patch.voiceName !== undefined ? { voiceName: patch.voiceName } : {}),
+            ...(patch.speechLanguage !== undefined ? { speechLanguage: patch.speechLanguage } : {}),
+            ...(patch.speakResponses !== undefined ? { speakResponses: patch.speakResponses } : {}),
+            ...(patch.avatarStyle !== undefined ? { avatarStyle: patch.avatarStyle } : {}),
+          });
+        }
+      },
       startIntroMode,
       endIntroMode,
       isCustomerIntroMode: () => Boolean(handoffRef.current?.active),
@@ -931,6 +1431,7 @@ export default function App() {
               };
         handleUpdateMemory(next);
       },
+      startLecture,
     }),
     [
       addCustomer,
@@ -943,6 +1444,7 @@ export default function App() {
       startIntroMode,
       endIntroMode,
       handleUpdateMemory,
+      startLecture,
     ]
   );
 
@@ -955,6 +1457,14 @@ export default function App() {
       // Unlock Web Audio synchronously within user click/Enter gesture and stop any prior spoken reply
       voiceRef.current?.unlockAudio();
       voiceRef.current?.stopPlaybackOnly();
+
+      // Pause any active lecture if the user sends a new message
+      if (activeLectureRef.current?.status === 'playing') {
+        lectureRunIdRef.current += 1;
+        const paused: ActiveLecture = { ...activeLectureRef.current, status: 'paused' };
+        activeLectureRef.current = paused;
+        setActiveLecture(paused);
+      }
 
       // Cancel any prior in-flight turn
       abortRef.current?.abort();
@@ -973,6 +1483,60 @@ export default function App() {
       const uid = authUserRef.current?.uid;
       if (uid && !handoffRef.current?.active) {
         persistChatMessageWithPrune(uid, userEntry);
+      }
+
+      // Zero-extra-token fast-path for "lecture time" voice/text commands
+      if (!image) {
+        const directLecture = parseDirectLectureCommand(text);
+        if (directLecture.isTrigger) {
+          if (!directLecture.topic) {
+            awaitingLectureTopicRef.current = true;
+            const askPrompt =
+              'Lecture Time is ready! Tell me any health, wellness, human body, organ, physique, first-aid, or lifestyle topic — like heart health, how the liver works, first aid for burns, or sleep recovery — and I will deliver a structured 3 to 5 minute lecture.';
+            setTranscript((prev) =>
+              [
+                ...prev,
+                {
+                  id: `lec-ask-${Date.now()}`,
+                  role: 'herba' as const,
+                  text: askPrompt,
+                  timestamp: new Date().toISOString(),
+                },
+              ].slice(-MAX_CLOUD_CHAT_MESSAGES)
+            );
+            setAvatarEmotion('excited');
+            if (currentDb.settings.speakResponses) {
+              void voiceRef.current?.speakText(
+                askPrompt,
+                currentDb.settings.voiceName,
+                currentDb.settings.speechLanguage || 'auto'
+              );
+            }
+            return;
+          }
+          void startLecture(directLecture.topic, directLecture.durationMinutes || 4);
+          return;
+        }
+
+        if (awaitingLectureTopicRef.current) {
+          awaitingLectureTopicRef.current = false;
+          if (/^(?:cancel|stop|never\s*mind|no|exit|skip)\b/i.test(text.trim())) {
+            setTranscript((prev) =>
+              [
+                ...prev,
+                {
+                  id: `lec-cancel-${Date.now()}`,
+                  role: 'herba' as const,
+                  text: 'No problem — Lecture Time canceled. Let me know whenever you want a wellness lecture.',
+                  timestamp: new Date().toISOString(),
+                },
+              ].slice(-MAX_CLOUD_CHAT_MESSAGES)
+            );
+            return;
+          }
+          void startLecture(text.trim(), 4);
+          return;
+        }
       }
 
       // Extract customer onboarding facts automatically if in Customer Intro Mode
@@ -1120,13 +1684,21 @@ export default function App() {
         }
 
         setStatusDetail('');
-        if (currentDb.settings.speakResponses) {
+        const launchedLecture =
+          result.toolsUsed.includes('start_lecture_time') &&
+          Boolean(
+            activeLectureRef.current &&
+              (activeLectureRef.current.status === 'playing' ||
+                activeLectureRef.current.status === 'loading')
+          );
+
+        if (!launchedLecture && currentDb.settings.speakResponses) {
           void voiceRef.current?.speakText(
             result.reply,
             currentDb.settings.voiceName,
             currentDb.settings.speechLanguage || 'auto'
           );
-        } else if (!pendingConfirmation) {
+        } else if (!launchedLecture && !pendingConfirmation) {
           setHerbaState(voiceRef.current?.isVoiceRunning() ? (isMuted ? 'muted' : 'listening') : 'idle');
         }
       } catch (err) {
@@ -1165,12 +1737,24 @@ export default function App() {
         ]);
       }
     },
-    [activeCustomerId, workspaceMode, toolCtx, updateDb, isMuted, pendingConfirmation, handleUpdateMemory]
+    [
+      activeCustomerId,
+      workspaceMode,
+      toolCtx,
+      updateDb,
+      isMuted,
+      pendingConfirmation,
+      handleUpdateMemory,
+      persistChatMessageWithPrune,
+      startLecture,
+    ]
   );
 
-  // Keep ref to latest handleSendMessage for VoiceEngine callbacks
+  // Keep refs to latest callbacks for VoiceEngine so the Live engine never restarts mid-session
   const sendMsgRef = useRef(handleSendMessage);
   sendMsgRef.current = handleSendMessage;
+  const toolCtxRef = useRef(toolCtx);
+  toolCtxRef.current = toolCtx;
 
   // Initialize HerbaVoiceEngine once
   useEffect(() => {
@@ -1278,7 +1862,7 @@ export default function App() {
         for (const c of calls) {
           setHerbaState('working');
           setStatusDetail(c.name.replace(/_/g, ' '));
-          const res = await executeHerbaTool(c.name, c.args || {}, toolCtx);
+          const res = await executeHerbaTool(c.name, c.args || {}, toolCtxRef.current);
           responses.push({ id: c.id, name: c.name, response: res });
         }
         setStatusDetail('');
@@ -1318,7 +1902,7 @@ export default function App() {
       window.removeEventListener('keydown', handleUnlock);
       engine.stopAll();
     };
-  }, [toolCtx]);
+  }, []);
 
   // Keep voice engine speaker mute synced with coach settings
   useEffect(() => {
@@ -1399,6 +1983,15 @@ export default function App() {
       return;
     }
 
+    // Pause any playing lecture when starting interactive voice
+    if (activeLectureRef.current?.status === 'playing') {
+      lectureRunIdRef.current += 1;
+      engine.stopPlaybackOnly();
+      const paused: ActiveLecture = { ...activeLectureRef.current, status: 'paused' };
+      activeLectureRef.current = paused;
+      setActiveLecture(paused);
+    }
+
     await startVoiceSession(false);
   };
 
@@ -1414,6 +2007,16 @@ export default function App() {
 
   const handleInterrupt = () => {
     abortRef.current?.abort();
+    if (activeLectureRef.current?.status === 'playing') {
+      lectureRunIdRef.current += 1;
+      const paused: ActiveLecture = { ...activeLectureRef.current, status: 'paused' };
+      activeLectureRef.current = paused;
+      setActiveLecture(paused);
+    } else if (activeLectureRef.current?.status === 'loading') {
+      lectureRunIdRef.current += 1;
+      activeLectureRef.current = null;
+      setActiveLecture(null);
+    }
     voiceRef.current?.interrupt();
     setStatusDetail('');
   };
@@ -1501,6 +2104,7 @@ export default function App() {
     },
     [activeCustomerId, workspaceMode, updateDb]
   );
+  applySettingsRef.current = handleApplySettings;
 
   const dashboardSummary = useMemo(
     () => (db ? getCoachDashboardSummary(db.customers, db.readings) : null),
@@ -1753,6 +2357,10 @@ export default function App() {
               })
             }
             onInterrupt={handleInterrupt}
+            activeLecture={activeLecture}
+            onToggleLecturePause={handleToggleLecturePause}
+            onJumpLectureSegment={handleJumpLectureSegment}
+            onStopLecture={handleStopLecture}
             activeCustomer={activeCustomer}
             dashboardSummary={dashboardSummary}
             handoffDraft={handoffDraft}
@@ -2154,6 +2762,66 @@ export default function App() {
           coach={db.coach}
           draft={voiceEmailDraft}
           onClose={() => setVoiceEmailDraft(null)}
+          onSaveCustomerEmail={(customerId, email) => {
+            editCustomer(customerId, { email });
+          }}
+        />
+      )}
+
+      {voiceWhatsAppDraft && (
+        <VoiceWhatsAppDispatchModal
+          coach={db.coach}
+          draft={voiceWhatsAppDraft}
+          onClose={() => setVoiceWhatsAppDraft(null)}
+          onSaveCustomerPhone={(customerId, phone) => {
+            editCustomer(customerId, { phone });
+          }}
+        />
+      )}
+
+      {voiceSpotlight && !isIntroLocked && (
+        <VoiceSpotlightOverlay
+          spotlight={voiceSpotlight}
+          durationMs={5000}
+          onDismiss={() => setVoiceSpotlight(null)}
+          onEditCustomerMetrics={(customerId) => {
+            const target = db.customers.find((c) => c.id === customerId);
+            if (!target) return;
+            setActiveCustomerId(target.id);
+            const latest = db.readings
+              .filter((r) => r.customer_id === target.id)
+              .sort((a, b) => b.measured_at.localeCompare(a.measured_at))[0];
+            setReadingModal({
+              open: true,
+              customer: target,
+              prefill: latest || null,
+            });
+          }}
+          onEditCustomerProfile={(customerId) => {
+            const target = db.customers.find((c) => c.id === customerId);
+            if (!target) return;
+            setActiveCustomerId(target.id);
+            setCustomerModal({ open: true, editing: target });
+          }}
+          onOpenFullMetrics={(customerId) => {
+            setActiveCustomerId(customerId);
+            navigateTo('customers', 'metrics');
+          }}
+          onOpenEmailForCustomer={(customerId, emailType) => {
+            const target = db.customers.find((c) => c.id === customerId);
+            if (!target) return;
+            void executeHerbaTool(
+              'send_customer_email',
+              { customer_name: target.name, email_type: emailType },
+              toolCtx
+            );
+          }}
+          onCompleteFollowUp={(followUpId) => {
+            completeFollowUpById(followUpId);
+          }}
+          onOpenFollowUpsPage={() => {
+            navigateTo('followups');
+          }}
         />
       )}
 

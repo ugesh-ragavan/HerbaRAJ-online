@@ -26,22 +26,28 @@ interface VoiceEmailDispatchModalProps {
   coach: CoachProfile;
   draft: VoiceEmailDraftPayload;
   onClose: () => void;
+  onSaveCustomerEmail?: (customerId: string, email: string) => void;
 }
 
 export const VoiceEmailDispatchModal: React.FC<VoiceEmailDispatchModalProps> = ({
   coach,
   draft,
   onClose,
+  onSaveCustomerEmail,
 }) => {
   const [to, setTo] = useState(draft.to);
   const [subject, setSubject] = useState(draft.subject);
   const [body, setBody] = useState(draft.body);
   const [viewMode, setViewMode] = useState<'text' | 'html'>('text');
   const [copied, setCopied] = useState(false);
+  const [emailSaved, setEmailSaved] = useState(false);
   const [notice, setNotice] = useState('');
 
   const hasGraphical = Boolean(draft.graphicalHtml);
   const isReportType = draft.emailType === 'report' || draft.emailType === 'certificate';
+  const emailChanged = Boolean(
+    onSaveCustomerEmail && to.trim() && to.trim() !== (draft.customer.email || '').trim()
+  );
 
   const mailtoHref = useMemo(() => buildMailtoHref(to, subject, body), [to, subject, body]);
   const gmailHref = useMemo(() => buildGmailComposeHref(to, subject, body), [to, subject, body]);
@@ -143,19 +149,37 @@ export const VoiceEmailDispatchModal: React.FC<VoiceEmailDispatchModalProps> = (
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-semibold text-[#4A6650] mb-1">
-                Customer Email
-              </label>
+              <div className="flex items-center justify-between gap-2 mb-1">
+                <label className="block text-xs font-semibold text-[#4A6650]">
+                  Customer Email
+                </label>
+                {emailChanged && !emailSaved && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onSaveCustomerEmail?.(draft.customer.id, to.trim());
+                      setEmailSaved(true);
+                      setNotice(`Saved ${to.trim()} to ${draft.customer.name}'s profile.`);
+                    }}
+                    className="text-[11px] font-bold text-[#375534] hover:underline cursor-pointer"
+                  >
+                    Save to profile
+                  </button>
+                )}
+              </div>
               <input
                 type="email"
                 value={to}
-                onChange={(e) => setTo(e.target.value)}
+                onChange={(e) => {
+                  setTo(e.target.value);
+                  setEmailSaved(false);
+                }}
                 placeholder="customer@example.com"
                 className="w-full rounded-xl border border-[#C9D8C7] px-3 py-2 text-xs text-[#0F2A1D] focus:outline-none focus:border-[#375534]"
               />
               {!to.trim() && (
                 <p className="text-[11px] text-[#B45309] mt-1">
-                  No email saved on profile yet — enter one above before sending.
+                  No email saved on profile yet — enter one above to pre-fill Gmail.
                 </p>
               )}
             </div>
@@ -229,10 +253,21 @@ export const VoiceEmailDispatchModal: React.FC<VoiceEmailDispatchModalProps> = (
               href={gmailHref}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[#375534] bg-white px-3.5 py-2 text-xs font-bold text-[#0F2A1D] hover:bg-[#E3EED4]/70"
+              onClick={() => {
+                if (emailChanged && !emailSaved) {
+                  onSaveCustomerEmail?.(draft.customer.id, to.trim());
+                  setEmailSaved(true);
+                }
+                setNotice('Loaded To, Subject & Body into Gmail — review and click Send in Gmail.');
+              }}
+              className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold whitespace-nowrap ${
+                isReportType
+                  ? 'border border-[#375534] bg-white text-[#0F2A1D] hover:bg-[#E3EED4]/70'
+                  : 'bg-[#375534] text-[#F5F9EF] hover:bg-[#0F2A1D]'
+              }`}
             >
               <ExternalLink className="w-3.5 h-3.5" />
-              Open Gmail
+              Load in Gmail
             </a>
             {isReportType && (
               <a
@@ -240,10 +275,10 @@ export const VoiceEmailDispatchModal: React.FC<VoiceEmailDispatchModalProps> = (
                 target="_blank"
                 rel="noopener noreferrer"
                 onClick={handleDownloadAndGmail}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-[#375534] px-4 py-2 text-xs font-bold text-[#F5F9EF] hover:bg-[#0F2A1D]"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[#375534] px-4 py-2 text-xs font-bold text-[#F5F9EF] hover:bg-[#0F2A1D] whitespace-nowrap"
               >
                 <ImageDown className="w-3.5 h-3.5" />
-                Download PNG &amp; Open Gmail
+                Download PNG &amp; Load Gmail
               </a>
             )}
           </div>

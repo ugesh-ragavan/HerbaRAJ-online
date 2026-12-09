@@ -223,6 +223,7 @@ export function createSeedDatabase(): HerbaDatabase {
       speechLanguage: 'auto',
       avatarStyle: 'minimal_boy',
       speakResponses: true,
+      defaultCountryCode: '+91',
     },
     telemetry: {
       totalRequests: 0,
@@ -270,6 +271,7 @@ export async function loadDatabase(): Promise<HerbaDatabase> {
           speechLanguage: record.settings?.speechLanguage || 'auto',
           avatarStyle: record.settings?.avatarStyle || 'minimal_boy',
           speakResponses: record.settings?.speakResponses ?? true,
+          defaultCountryCode: record.settings?.defaultCountryCode || '+91',
         },
       };
     }
@@ -291,6 +293,7 @@ export async function loadDatabase(): Promise<HerbaDatabase> {
             speechLanguage: parsed.settings?.speechLanguage || 'auto',
             avatarStyle: parsed.settings?.avatarStyle || 'minimal_boy',
             speakResponses: parsed.settings?.speakResponses ?? true,
+            defaultCountryCode: parsed.settings?.defaultCountryCode || '+91',
           },
         };
       }

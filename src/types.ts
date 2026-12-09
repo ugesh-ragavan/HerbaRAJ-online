@@ -228,6 +228,7 @@ export interface EngineSettings {
   speechLanguage?: 'auto' | 'ta-IN' | 'en-IN' | 'en-US';
   avatarStyle: AvatarStyle;
   speakResponses: boolean;
+  defaultCountryCode?: string;
 }
 
 export interface UsageTelemetry {
@@ -240,6 +241,83 @@ export interface UsageTelemetry {
   lastModel: string;
   lastStatus: string;
 }
+
+export interface LectureSegment {
+  index: number;
+  heading: string;
+  spoken_script: string;
+  takeaway: string;
+}
+
+export interface ActiveLecture {
+  id: string;
+  topic: string;
+  title: string;
+  category: string;
+  estimatedMinutes: number;
+  disclaimer?: string | null;
+  segments: LectureSegment[];
+  currentIndex: number;
+  status: 'loading' | 'playing' | 'paused' | 'completed';
+  tokensUsed?: number;
+}
+
+export interface SpotlightMetricCell {
+  label: string;
+  value: string;
+  delta?: string;
+  updated?: boolean;
+}
+
+export interface SpotlightFollowUpRow {
+  id: string;
+  customerId: string;
+  customerName: string;
+  dueAt: string;
+  summary: string;
+  urgency: 'overdue' | 'today' | 'upcoming';
+}
+
+export type VoiceSpotlightPayload =
+  | {
+      id: string;
+      kind: 'metrics';
+      customerId: string;
+      customerName: string;
+      subtitle: string;
+      statusLabel: string;
+      measuredAt?: string | null;
+      idealProgressPercent?: number | null;
+      idealProgressDetail?: string | null;
+      metrics: SpotlightMetricCell[];
+      pinned?: boolean;
+    }
+  | {
+      id: string;
+      kind: 'customer_updated';
+      customerId: string;
+      customerName: string;
+      actionLabel: string;
+      subtitle: string;
+      fields: Array<{ label: string; value: string }>;
+      pinned?: boolean;
+    }
+  | {
+      id: string;
+      kind: 'followups';
+      title: string;
+      subtitle: string;
+      items: SpotlightFollowUpRow[];
+      pinned?: boolean;
+    }
+  | {
+      id: string;
+      kind: 'action_notice';
+      title: string;
+      subtitle: string;
+      details: string[];
+      pinned?: boolean;
+    };
 
 export interface HerbaDatabase {
   coach: CoachProfile;

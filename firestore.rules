@@ -57,7 +57,7 @@ service cloud.firestore {
           'ownerId', 'name', 'email', 'phone', 'businessName',
           'preferredLanguage', 'preferredUnits', 'profileCompleted',
           'voiceName', 'speechLanguage', 'avatarStyle', 'speakResponses',
-          'createdAt', 'updatedAt'
+          'defaultCountryCode', 'createdAt', 'updatedAt'
         ])
         && data.ownerId is string && data.ownerId == coachId && data.ownerId == request.auth.uid
         && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
@@ -71,6 +71,7 @@ service cloud.firestore {
         && data.speechLanguage in ['auto', 'ta-IN', 'en-IN', 'en-US']
         && data.avatarStyle in ['minimal_boy', 'handsome_boy', 'cute_robot', 'holo_blob']
         && data.speakResponses is bool
+        && isOptionalString(data, 'defaultCountryCode', 8)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -278,9 +279,10 @@ service cloud.firestore {
             'name', 'email', 'phone', 'businessName', 'preferredLanguage',
             'preferredUnits', 'profileCompleted', 'updatedAt'
           ]) ||
-          // Action: Update Voice & Avatar Preferences
+          // Action: Update Voice, Avatar & Messaging Preferences
           incoming().diff(existing()).affectedKeys().hasOnly([
-            'voiceName', 'speechLanguage', 'avatarStyle', 'speakResponses', 'updatedAt'
+            'voiceName', 'speechLanguage', 'avatarStyle', 'speakResponses',
+            'defaultCountryCode', 'updatedAt'
           ])
         );
       allow delete: if false;
