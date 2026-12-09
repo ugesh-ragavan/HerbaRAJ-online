@@ -13,14 +13,21 @@ import {
   Eye,
   EyeOff,
   CheckCircle2,
+  KeyRound,
 } from 'lucide-react';
 import { HerbaBrandMark } from './HerbaAvatar';
 import type { CoachProfile } from '../types';
+import { isValidKeyFormat, normalizeActivationKey } from '../services/activationService';
 
 interface CoachSignInScreenProps {
-  onSignInWithGoogle: (mode: 'signin' | 'signup') => Promise<void>;
+  onSignInWithGoogle: (mode: 'signin' | 'signup', activationKey?: string) => Promise<void>;
   onSignInWithEmail: (email: string, password: string) => Promise<void>;
-  onSignUpWithEmail: (name: string, email: string, password: string) => Promise<void>;
+  onSignUpWithEmail: (
+    name: string,
+    email: string,
+    password: string,
+    activationKey: string
+  ) => Promise<void>;
   onResetPassword: (email: string) => Promise<void>;
   error: string | null;
   infoNotice?: string | null;
@@ -39,6 +46,7 @@ export const CoachSignInScreen: React.FC<CoachSignInScreenProps> = ({
   onBackTo404,
 }) => {
   const [authTab, setAuthTab] = useState<'signin' | 'signup'>('signin');
+  const [activationKey, setActivationKey] = useState('');
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -63,6 +71,11 @@ export const CoachSignInScreen: React.FC<CoachSignInScreenProps> = ({
     }
 
     if (authTab === 'signup') {
+      const normalizedKey = normalizeActivationKey(activationKey);
+      if (!isValidKeyFormat(normalizedKey)) {
+        setLocalError('A valid 6-character activation key is required to sign up.');
+        return;
+      }
       if (!fullName.trim()) {
         setLocalError('Please enter your coach name.');
         return;
@@ -71,10 +84,25 @@ export const CoachSignInScreen: React.FC<CoachSignInScreenProps> = ({
         setLocalError('Passwords do not match.');
         return;
       }
-      await onSignUpWithEmail(fullName.trim(), trimmedEmail, password);
+      await onSignUpWithEmail(fullName.trim(), trimmedEmail, password, normalizedKey);
     } else {
       await onSignInWithEmail(trimmedEmail, password);
     }
+  };
+
+  const handleGoogleClick = async () => {
+    setLocalError(null);
+    setResetSentMsg(null);
+    if (authTab === 'signup') {
+      const normalizedKey = normalizeActivationKey(activationKey);
+      if (!isValidKeyFormat(normalizedKey)) {
+        setLocalError('Enter your 6-character activation key above before signing up with Google.');
+        return;
+      }
+      await onSignInWithGoogle('signup', normalizedKey);
+      return;
+    }
+    await onSignInWithGoogle('signin');
   };
 
   const handleForgotPassword = async () => {
@@ -229,21 +257,57 @@ export const CoachSignInScreen: React.FC<CoachSignInScreenProps> = ({
             {/* Email / Password Form */}
             <form onSubmit={handleEmailSubmit} className="space-y-3">
               {authTab === 'signup' && (
-                <div>
-                  <label className="block text-xs font-bold text-[#0F2A1D] mb-1">Coach Name</label>
-                  <div className="relative">
-                    <UserIcon className="w-4 h-4 text-[#4A6650] absolute left-3 top-1/2 -translate-y-1/2" />
-                    <input
-                      type="text"
-                      required
-                      maxLength={120}
-                      value={fullName}
-                      onChange={(e) => setFullName(e.target.value)}
-                      placeholder="e.g., Coach Ugesh"
-                      className={inputClass}
-                    />
+                <>
+                  <div className="rounded-xl bg-[#E3EED4]/70 border border-[#6B9071]/50 p-3 space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="block text-xs font-extrabold text-[#0F2A1D]">
+                        6-Character Activation Key *
+                      </label>
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-[#375534]">
+                        Required
+                      </span>
+                    </div>
+                    <div className="relative">
+                      <KeyRound className="w-4 h-4 text-[#375534] absolute left-3 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="text"
+                        required
+                        maxLength={6}
+                        autoComplete="off"
+                        spellCheck={false}
+                        value={activationKey}
+                        onChange={(e) => {
+                          setActivationKey(normalizeActivationKey(e.target.value));
+                          setLocalError(null);
+                        }}
+                        placeholder="XXXXXX"
+                        className="w-full rounded-xl border border-[#6B9071] bg-white pl-9 pr-14 py-2.5 text-sm font-mono font-bold tracking-[0.22em] uppercase text-[#0F2A1D] placeholder:text-[#4A6650]/45 focus:outline-none focus:border-[#0F2A1D]"
+                      />
+                      <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[10px] font-mono font-bold text-[#4A6650] tabular-nums">
+                        {activationKey.length}/6
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-[#4A6650] leading-snug">
+                      New accounts require an active 6-character key for both Email and Google Sign Up.
+                    </p>
                   </div>
-                </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-[#0F2A1D] mb-1">Coach Name</label>
+                    <div className="relative">
+                      <UserIcon className="w-4 h-4 text-[#4A6650] absolute left-3 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="text"
+                        required
+                        maxLength={120}
+                        value={fullName}
+                        onChange={(e) => setFullName(e.target.value)}
+                        placeholder="e.g., Coach Ugesh"
+                        className={inputClass}
+                      />
+                    </div>
+                  </div>
+                </>
               )}
 
               <div>
@@ -350,7 +414,7 @@ export const CoachSignInScreen: React.FC<CoachSignInScreenProps> = ({
             <button
               type="button"
               disabled={loading}
-              onClick={() => void onSignInWithGoogle(authTab)}
+              onClick={() => void handleGoogleClick()}
               className="w-full inline-flex items-center justify-center gap-2.5 rounded-xl border border-[#C9D8C7] bg-white px-4 py-2.5 text-sm font-bold text-[#0F2A1D] hover:bg-[#E3EED4]/60 disabled:opacity-60 transition-colors shadow-xs cursor-pointer"
             >
               <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">

@@ -92,6 +92,10 @@ import {
 import { HerbaVoiceEngine } from './services/voiceEngine';
 import { HerbaBrandMark, inferEmotion } from './components/HerbaAvatar';
 import { CoachSignInScreen, CoachSignupOnboarding } from './components/AuthGate';
+import {
+  AccountActivationScreen,
+  AccountSuspendedScreen,
+} from './components/AccountAccessGate';
 import { AdminLiveToggleButton, SiteNotFoundScreen } from './components/SiteAccessControl';
 import { OfflineIndicator, PWAInstallButton } from './components/PWAInstallButton';
 import {
@@ -99,6 +103,14 @@ import {
   setSiteAccessLiveCloud,
   subscribeSiteAccess,
 } from './services/siteAccess';
+import {
+  activateUserWithKeyCloud,
+  ensureUserAccessRecordCloud,
+  fetchUserAccessFromServer,
+  subscribeUserAccess,
+  validateActivationKeyCloud,
+  type UserAccessRecord,
+} from './services/activationService';
 import {
   CustomerModal,
   FollowUpModal,
@@ -208,7 +220,35 @@ export default function App() {
   const [showAdminSignInFrom404, setShowAdminSignInFrom404] = useState(false);
   const hydratedUidRef = useRef<string | null>(null);
 
-  const isAdminUser = useMemo(() => isAdminEmail(authUser?.email), [authUser?.email]);
+  // Per-User Activation Key, Dynamic Admin Role & Suspension State
+  const [userAccess, setUserAccess] = useState<UserAccessRecord | null>(null);
+  const [userAccessReady, setUserAccessReady] = useState(false);
+  const [activatingAccess, setActivatingAccess] = useState(false);
+  const pendingSignupKeyRef = useRef<string | null>(null);
+
+  const isBootstrapAdmin = useMemo(() => isAdminEmail(authUser?.email), [authUser?.email]);
+  // Strictly bind userAccess to the currently signed-in authUser.uid so stale access from a previous session can never leak
+  const scopedUserAccess = useMemo(
+    () => (authUser && userAccess && userAccess.uid === authUser.uid ? userAccess : null),
+    [authUser, userAccess]
+  );
+  const isAdminUser = useMemo(
+    () =>
+      isBootstrapAdmin ||
+      (scopedUserAccess?.status === 'active' && scopedUserAccess?.role === 'admin'),
+    [isBootstrapAdmin, scopedUserAccess]
+  );
+  const isAdminUserRef = useRef(false);
+  isAdminUserRef.current = isAdminUser;
+
+  const isAccountSuspended = useMemo(
+    () => Boolean(authUser) && !isBootstrapAdmin && scopedUserAccess?.status === 'suspended',
+    [authUser, isBootstrapAdmin, scopedUserAccess]
+  );
+  const isAccountActive = useMemo(
+    () => Boolean(authUser) && (isBootstrapAdmin || scopedUserAccess?.status === 'active'),
+    [authUser, isBootstrapAdmin, scopedUserAccess]
+  );
   const canAccessApp = siteLive || isAdminUser;
 
   const [db, setDb] = useState<HerbaDatabase | null>(null);
@@ -337,7 +377,15 @@ export default function App() {
   }, []);
 
   const formatAuthError = (err: unknown): string => {
-    const raw = err instanceof Error ? err.message : String(err || 'Authentication failed.');
+    let raw = err instanceof Error ? err.message : String(err || 'Authentication failed.');
+    try {
+      const parsed = JSON.parse(raw) as { error?: string };
+      if (parsed && typeof parsed.error === 'string' && parsed.error.trim()) {
+        raw = parsed.error;
+      }
+    } catch {
+      // not JSON
+    }
     if (raw.includes('auth/invalid-credential') || raw.includes('auth/wrong-password')) {
       return 'Incorrect email or password. Please try again or click Forgot password.';
     }
@@ -436,9 +484,49 @@ export default function App() {
     return () => unsub();
   }, []);
 
-  // Immediately terminate active voice/lecture sessions when non-admin access is cut off (404 mode)
+  // Subscribe in real time to signed-in user's /userAccess/{uid} record (activation, role, suspension)
   useEffect(() => {
-    if (!siteAccessReady || canAccessApp) return;
+    if (!authUser) {
+      setUserAccess(null);
+      setUserAccessReady(true);
+      return;
+    }
+
+    setUserAccessReady(false);
+    const uid = authUser.uid;
+    const email = authUser.email || '';
+    const displayName = authUser.displayName || '';
+
+    if (!pendingSignupKeyRef.current) {
+      void ensureUserAccessRecordCloud({ uid, email, displayName }).catch((err) =>
+        console.error('[HerbaRAJ ensureUserAccessRecordCloud]', err)
+      );
+    }
+
+    const unsub = subscribeUserAccess(
+      uid,
+      email,
+      displayName,
+      (record) => {
+        setUserAccess(record);
+        setUserAccessReady(true);
+        if (record?.status === 'active' && record.role === 'admin') {
+          setShowAdminSignInFrom404(false);
+        }
+      },
+      () => {
+        setUserAccessReady(true);
+      }
+    );
+
+    return () => unsub();
+  }, [authUser]);
+
+  // Immediately terminate active voice/lecture sessions if access is revoked (404 mode, suspended, or pending activation)
+  useEffect(() => {
+    if (!siteAccessReady) return;
+    const accessRevoked = !canAccessApp || (Boolean(authUser) && userAccessReady && (!isAccountActive || isAccountSuspended));
+    if (!accessRevoked) return;
     abortRef.current?.abort();
     lectureRunIdRef.current += 1;
     awaitingLectureTopicRef.current = false;
@@ -449,7 +537,7 @@ export default function App() {
     setIsVoiceConnecting(false);
     setVoiceMode('off');
     setIsMuted(false);
-  }, [siteAccessReady, canAccessApp]);
+  }, [siteAccessReady, canAccessApp, authUser, userAccessReady, isAccountActive, isAccountSuspended]);
 
   // Subscribe to Firebase Auth state
   useEffect(() => {
@@ -474,6 +562,8 @@ export default function App() {
           authUserRef.current = null;
           hydratedUidRef.current = null;
           setAuthUser(null);
+          setUserAccess(null);
+          setUserAccessReady(true);
           dbRef.current = null;
           setDb(null);
           memoryRef.current = EMPTY_MEMORY;
@@ -486,10 +576,15 @@ export default function App() {
           return;
         }
 
+        const prevUid = authUserRef.current?.uid || null;
         if (hydratedUidRef.current && hydratedUidRef.current !== user.uid) {
           hydratedUidRef.current = null;
           dbRef.current = null;
           setDb(null);
+        }
+        if (prevUid !== user.uid) {
+          setUserAccess(null);
+          setUserAccessReady(false);
         }
         authUserRef.current = user;
         setAuthUser(user);
@@ -509,9 +604,20 @@ export default function App() {
     };
   }, []);
 
-  // Hydrate coach cloud workspace once auth + site access allow entry
+  // Hydrate coach cloud workspace ONLY after auth, site access, and account activation allow entry
   useEffect(() => {
-    if (!authReady || !siteAccessReady || !authUser || !canAccessApp) return;
+    if (
+      !authReady ||
+      !siteAccessReady ||
+      !userAccessReady ||
+      activatingAccess ||
+      !authUser ||
+      !canAccessApp ||
+      !isAccountActive ||
+      isAccountSuspended
+    ) {
+      return;
+    }
     if (hydratedUidRef.current === authUser.uid && dbRef.current) return;
 
     let cancelled = false;
@@ -522,20 +628,43 @@ export default function App() {
           hydratedUidRef.current = authUser.uid;
         }
       } catch (err) {
-        if (!cancelled) {
-          setAuthError(formatAuthError(err));
+        if (cancelled) return;
+        const formatted = formatAuthError(err);
+        // If workspace read was denied by Firestore, re-verify activation status from server so unactivated accounts are prompted for their key instead of seeing a raw permission error
+        if (formatted.toLowerCase().includes('permission') && !isAdminEmail(authUser.email)) {
+          const freshAccess = await fetchUserAccessFromServer(
+            authUser.uid,
+            authUser.email || '',
+            authUser.displayName || ''
+          );
+          if (!cancelled && freshAccess?.status !== 'active') {
+            setUserAccess(freshAccess);
+            setAuthError(null);
+            return;
+          }
         }
+        setAuthError(formatted);
       }
     })();
 
     return () => {
       cancelled = true;
     };
-  }, [authReady, siteAccessReady, authUser, canAccessApp, hydrateCloudWorkspace]);
+  }, [
+    authReady,
+    siteAccessReady,
+    userAccessReady,
+    activatingAccess,
+    authUser,
+    canAccessApp,
+    isAccountActive,
+    isAccountSuspended,
+    hydrateCloudWorkspace,
+  ]);
 
   const handleSetSiteLive = useCallback(async (nextLive: boolean) => {
     const user = authUserRef.current;
-    if (!user || !isAdminEmail(user.email)) return;
+    if (!user || !isAdminUserRef.current) return;
     setSiteToggleBusy(true);
     setSiteToggleError(null);
     try {
@@ -552,18 +681,78 @@ export default function App() {
     }
   }, []);
 
-  const handleSignInWithGoogle = async (mode: 'signin' | 'signup' = 'signin') => {
+  const handleApplyActivationKey = useCallback(async (rawKey: string) => {
+    const user = authUserRef.current;
+    if (!user) {
+      throw new Error('Please sign in first to activate your account.');
+    }
+    await user.getIdToken(true);
+    const res = await activateUserWithKeyCloud({
+      uid: user.uid,
+      email: user.email || '',
+      displayName: user.displayName || '',
+      rawKey,
+    });
+    const confirmed = await fetchUserAccessFromServer(
+      user.uid,
+      user.email || '',
+      user.displayName || ''
+    );
+    if (confirmed) {
+      setUserAccess(confirmed);
+      setUserAccessReady(true);
+    }
+    return res;
+  }, []);
+
+  const handleSignInWithGoogle = async (
+    mode: 'signin' | 'signup' = 'signin',
+    activationKey?: string
+  ) => {
     setAuthBusy(true);
     setAuthError(null);
     setAuthNotice(null);
     try {
+      let validatedCode: string | null = null;
+      if (mode === 'signup') {
+        const keyCheck = await validateActivationKeyCloud(activationKey || '');
+        if (!keyCheck.valid) {
+          setAuthError(keyCheck.error || 'A valid 6-character activation key is required to sign up.');
+          return;
+        }
+        validatedCode = keyCheck.code;
+        pendingSignupKeyRef.current = validatedCode;
+        setActivatingAccess(true);
+      }
+
       await ensureLocalAuthPersistence();
       const provider =
         mode === 'signup' || forceGoogleAccountPicker ? googleSwitchProvider : googleProvider;
-      await signInWithPopup(auth, provider);
+      const cred = await signInWithPopup(auth, provider);
+
+      if (mode === 'signup' && validatedCode) {
+        await cred.user.getIdToken(true);
+        await activateUserWithKeyCloud({
+          uid: cred.user.uid,
+          email: cred.user.email || '',
+          displayName: cred.user.displayName || '',
+          rawKey: validatedCode,
+        });
+        const confirmed = await fetchUserAccessFromServer(
+          cred.user.uid,
+          cred.user.email || '',
+          cred.user.displayName || ''
+        );
+        if (confirmed) {
+          setUserAccess(confirmed);
+          setUserAccessReady(true);
+        }
+      }
     } catch (err) {
       setAuthError(formatAuthError(err));
     } finally {
+      pendingSignupKeyRef.current = null;
+      setActivatingAccess(false);
       setAuthBusy(false);
     }
   };
@@ -582,23 +771,51 @@ export default function App() {
     }
   };
 
-  const handleSignUpWithEmail = async (name: string, email: string, password: string) => {
+  const handleSignUpWithEmail = async (
+    name: string,
+    email: string,
+    password: string,
+    activationKey: string
+  ) => {
     setAuthBusy(true);
     setAuthError(null);
     setAuthNotice(null);
     try {
+      // Strictly validate the 6-character key BEFORE creating any Firebase Auth user
+      const keyCheck = await validateActivationKeyCloud(activationKey);
+      if (!keyCheck.valid) {
+        setAuthError(keyCheck.error || 'A valid 6-character activation key is required to sign up.');
+        return;
+      }
+
+      pendingSignupKeyRef.current = keyCheck.code;
+      setActivatingAccess(true);
       await ensureLocalAuthPersistence();
       const cred = await createUserWithEmailAndPassword(auth, email, password);
       if (name.trim()) {
         await updateProfile(cred.user, { displayName: name.trim() });
       }
-      if (siteLiveRef.current || isAdminEmail(email)) {
-        await hydrateCloudWorkspace(cred.user);
-        hydratedUidRef.current = cred.user.uid;
+      await cred.user.getIdToken(true);
+      await activateUserWithKeyCloud({
+        uid: cred.user.uid,
+        email: cred.user.email || email,
+        displayName: name.trim() || cred.user.displayName || '',
+        rawKey: keyCheck.code,
+      });
+      const confirmed = await fetchUserAccessFromServer(
+        cred.user.uid,
+        cred.user.email || email,
+        name.trim() || cred.user.displayName || ''
+      );
+      if (confirmed) {
+        setUserAccess(confirmed);
+        setUserAccessReady(true);
       }
     } catch (err) {
       setAuthError(formatAuthError(err));
     } finally {
+      pendingSignupKeyRef.current = null;
+      setActivatingAccess(false);
       setAuthBusy(false);
     }
   };
@@ -2210,14 +2427,18 @@ export default function App() {
     [db]
   );
 
-  if (!authReady || !siteAccessReady) {
+  if (!authReady || !siteAccessReady || (authUser && (!userAccessReady || activatingAccess))) {
     return (
       <div className="h-[100dvh] w-screen herba-shell-bg flex items-center justify-center text-[#E3EED4]">
         <div className="flex items-center gap-3">
           <HerbaBrandMark size={38} />
           <div>
             <div className="text-lg font-extrabold">HerbaRAJ</div>
-            <div className="text-xs text-[#AEC3B0]">Connecting to Firebase wellness workspace...</div>
+            <div className="text-xs text-[#AEC3B0]">
+              {activatingAccess
+                ? 'Activating your HerbaRAJ account...'
+                : 'Connecting to Firebase wellness workspace...'}
+            </div>
           </div>
         </div>
       </div>
@@ -2236,7 +2457,7 @@ export default function App() {
           error={authError}
           infoNotice={
             authNotice ||
-            'HerbaRAJ is currently in 404 (Admin Only) mode. Sign in with the admin account to access.'
+            'HerbaRAJ is currently in 404 (Admin Only) mode. Sign in with an admin account to access.'
           }
           loading={authBusy}
           onBackTo404={() => setShowAdminSignInFrom404(false)}
@@ -2268,6 +2489,30 @@ export default function App() {
         error={authError}
         infoNotice={authNotice}
         loading={authBusy}
+      />
+    );
+  }
+
+  // Real-Time Suspension Lockout Gate
+  if (isAccountSuspended) {
+    return (
+      <AccountSuspendedScreen
+        userEmail={authUser.email || 'Your account'}
+        onSwitchAccount={handleSwitchAccount}
+        onSignOut={handleSignOut}
+      />
+    );
+  }
+
+  // Existing / Unactivated Account Gate — locked Settings Activation screen until valid 6-char key is entered
+  if (!isAccountActive) {
+    return (
+      <AccountActivationScreen
+        userEmail={authUser.email || ''}
+        userName={authUser.displayName || userAccess?.displayName || ''}
+        onActivate={handleApplyActivationKey}
+        onSwitchAccount={handleSwitchAccount}
+        onSignOut={handleSignOut}
       />
     );
   }
@@ -2692,6 +2937,10 @@ export default function App() {
             fullDb={db}
             memory={memory}
             coachEmail={authUser.email || db.coach.email}
+            userAccess={scopedUserAccess}
+            isAdminUser={isAdminUser}
+            currentUserUid={authUser.uid}
+            onApplyActivationKey={handleApplyActivationKey}
             onUpdateCoach={(coach: CoachProfile) => {
               const nextCoach = { ...coach, profileCompleted: true };
               updateDb((prev) => ({ ...prev, coach: nextCoach }));

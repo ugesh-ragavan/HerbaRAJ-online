@@ -27,6 +27,11 @@ import type {
 } from '../types';
 import { PWAInstallButton } from '../components/PWAInstallButton';
 import { DocumentationSubPage } from '../components/DocumentationSubPage';
+import {
+  AccountAccessSettingsCard,
+  AdminAccessManagerCard,
+} from '../components/AdminAccessPanel';
+import type { UserAccessRecord, UserRole } from '../services/activationService';
 import { COMMON_COUNTRY_CODES, normalizeCountryCode } from '../services/whatsappService';
 
 interface SettingsPageProps {
@@ -36,6 +41,10 @@ interface SettingsPageProps {
   fullDb: HerbaDatabase;
   memory: HerbaMemory;
   coachEmail?: string;
+  userAccess: UserAccessRecord | null;
+  isAdminUser: boolean;
+  currentUserUid: string;
+  onApplyActivationKey: (keyCode: string) => Promise<{ role: UserRole; code: string }>;
   onUpdateCoach: (coach: CoachProfile) => void;
   onUpdateSettings: (settings: EngineSettings) => void;
   onUpdateMemory: (memory: HerbaMemory) => void;
@@ -54,6 +63,10 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   fullDb,
   memory,
   coachEmail,
+  userAccess,
+  isAdminUser,
+  currentUserUid,
+  onApplyActivationKey,
   onUpdateCoach,
   onUpdateSettings,
   onUpdateMemory,
@@ -256,6 +269,13 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           <PWAInstallButton variant="light" />
         </div>
       </div>
+
+      {/* Account Activation & Access Role */}
+      <AccountAccessSettingsCard
+        userAccess={userAccess}
+        isAdminUser={isAdminUser}
+        onApplyActivationKey={onApplyActivationKey}
+      />
 
       {/* Card 1: Conversation Engine & Voice */}
       <form onSubmit={handleSavePreferences} className="rounded-2xl bg-white border border-[#C9D8C7] p-5 space-y-4">
@@ -783,6 +803,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           </button>
         </div>
       </section>
+
+      {/* Admin Access Control (Keys & Users) */}
+      {isAdminUser && <AdminAccessManagerCard currentAdminUid={currentUserUid} />}
 
       {/* Compact Documentation Sub-page Link */}
       <div className="flex items-center justify-center pt-1 pb-2">

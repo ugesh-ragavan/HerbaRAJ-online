@@ -490,12 +490,116 @@
         }
       },
       "required": ["isLive", "updatedByUid", "updatedAt"]
+    },
+    "ActivationKey": {
+      "title": "ActivationKey",
+      "description": "Admin-managed 6-character alphanumeric activation key controlling coach and admin sign-up access (zero PII).",
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 6,
+          "pattern": "^[A-Z0-9]{6}$",
+          "description": "Exact 6-character uppercase alphanumeric activation code (matches document ID)."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin", "coach"],
+          "description": "Access role granted when activating with this key."
+        },
+        "active": {
+          "type": "boolean",
+          "description": "Whether this key currently accepts new activations."
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Optional admin label or cohort note for this key."
+        },
+        "maxUses": {
+          "type": "number",
+          "description": "Optional maximum redemptions (null means unlimited reusable)."
+        },
+        "usedCount": {
+          "type": "number",
+          "description": "Number of times this key has been redeemed."
+        },
+        "createdByUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["code", "role", "active", "label", "maxUses", "usedCount", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "UserAccess": {
+      "title": "UserAccess",
+      "description": "Per-user role, activation key status, and suspension registry readable by owner and admins.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin", "coach"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "active", "suspended"]
+        },
+        "activationKey": {
+          "type": "string",
+          "maxLength": 20,
+          "description": "6-character key used to activate (or BOOTSTRAP for legacy admin, null if pending)."
+        },
+        "activatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "displayName", "role", "status", "activationKey", "activatedAt", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
     "/appConfig/{configId}": {
       "schema": { "$ref": "#/entities/SiteAccessConfig" },
       "description": "Singleton siteAccess document controlling global Live vs 404 admin-only mode."
+    },
+    "/activationKeys/{keyCode}": {
+      "schema": { "$ref": "#/entities/ActivationKey" },
+      "description": "Admin-managed 6-character activation keys (UG3010 for Admin, COACH0 for Coach, plus custom keys)."
+    },
+    "/userAccess/{uid}": {
+      "schema": { "$ref": "#/entities/UserAccess" },
+      "description": "Per-user activation status, assigned role, and suspension state."
     },
     "/coaches/{coachId}": {
       "schema": { "$ref": "#/entities/CoachWorkspace" },
