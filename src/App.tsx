@@ -91,7 +91,11 @@ import {
 } from './services/herbaBrain';
 import { HerbaVoiceEngine } from './services/voiceEngine';
 import { HerbaBrandMark, inferEmotion } from './components/HerbaAvatar';
-import { CoachSignInScreen, CoachSignupOnboarding } from './components/AuthGate';
+import {
+  CoachSignInScreen,
+  CoachSignupOnboarding,
+  type CoachRegistrationPayload,
+} from './components/AuthGate';
 import {
   AccountActivationScreen,
   AccountSuspendedScreen,
@@ -705,54 +709,17 @@ export default function App() {
     return res;
   }, []);
 
-  const handleSignInWithGoogle = async (
-    mode: 'signin' | 'signup' = 'signin',
-    activationKey?: string
-  ) => {
+  const handleSignInWithGoogle = async () => {
     setAuthBusy(true);
     setAuthError(null);
     setAuthNotice(null);
     try {
-      let validatedCode: string | null = null;
-      if (mode === 'signup') {
-        const keyCheck = await validateActivationKeyCloud(activationKey || '');
-        if (!keyCheck.valid) {
-          setAuthError(keyCheck.error || 'A valid 6-character activation key is required to sign up.');
-          return;
-        }
-        validatedCode = keyCheck.code;
-        pendingSignupKeyRef.current = validatedCode;
-        setActivatingAccess(true);
-      }
-
       await ensureLocalAuthPersistence();
-      const provider =
-        mode === 'signup' || forceGoogleAccountPicker ? googleSwitchProvider : googleProvider;
-      const cred = await signInWithPopup(auth, provider);
-
-      if (mode === 'signup' && validatedCode) {
-        await cred.user.getIdToken(true);
-        await activateUserWithKeyCloud({
-          uid: cred.user.uid,
-          email: cred.user.email || '',
-          displayName: cred.user.displayName || '',
-          rawKey: validatedCode,
-        });
-        const confirmed = await fetchUserAccessFromServer(
-          cred.user.uid,
-          cred.user.email || '',
-          cred.user.displayName || ''
-        );
-        if (confirmed) {
-          setUserAccess(confirmed);
-          setUserAccessReady(true);
-        }
-      }
+      const provider = forceGoogleAccountPicker ? googleSwitchProvider : googleProvider;
+      await signInWithPopup(auth, provider);
     } catch (err) {
       setAuthError(formatAuthError(err));
     } finally {
-      pendingSignupKeyRef.current = null;
-      setActivatingAccess(false);
       setAuthBusy(false);
     }
   };
@@ -771,48 +738,151 @@ export default function App() {
     }
   };
 
-  const handleSignUpWithEmail = async (
-    name: string,
-    email: string,
-    password: string,
-    activationKey: string
-  ) => {
+  const handleCompleteRegistration = async (payload: CoachRegistrationPayload) => {
     setAuthBusy(true);
     setAuthError(null);
     setAuthNotice(null);
     try {
-      // Strictly validate the 6-character key BEFORE creating any Firebase Auth user
-      const keyCheck = await validateActivationKeyCloud(activationKey);
+      // Re-verify activation key right before creating any Firebase Auth account
+      const keyCheck = await validateActivationKeyCloud(payload.activationKey);
       if (!keyCheck.valid) {
-        setAuthError(keyCheck.error || 'A valid 6-character activation key is required to sign up.');
-        return;
+        throw new Error(
+          keyCheck.error || 'A valid 6-character activation key is required to create an account.'
+        );
       }
 
       pendingSignupKeyRef.current = keyCheck.code;
       setActivatingAccess(true);
       await ensureLocalAuthPersistence();
-      const cred = await createUserWithEmailAndPassword(auth, email, password);
-      if (name.trim()) {
-        await updateProfile(cred.user, { displayName: name.trim() });
+
+      let createdUser: User;
+      if (payload.method === 'email') {
+        const cred = await createUserWithEmailAndPassword(
+          auth,
+          payload.email,
+          payload.password || ''
+        );
+        if (payload.profile.name.trim()) {
+          await updateProfile(cred.user, { displayName: payload.profile.name.trim() });
+        }
+        createdUser = cred.user;
+      } else {
+        const cred = await signInWithPopup(auth, googleSwitchProvider);
+        createdUser = cred.user;
       }
-      await cred.user.getIdToken(true);
+
+      const resolvedEmail = createdUser.email || payload.email;
+      const resolvedName =
+        payload.profile.name.trim() ||
+        createdUser.displayName ||
+        resolvedEmail.split('@')[0] ||
+        'Coach';
+
+      await createdUser.getIdToken(true);
       await activateUserWithKeyCloud({
-        uid: cred.user.uid,
-        email: cred.user.email || email,
-        displayName: name.trim() || cred.user.displayName || '',
+        uid: createdUser.uid,
+        email: resolvedEmail,
+        displayName: resolvedName,
         rawKey: keyCheck.code,
       });
+
       const confirmed = await fetchUserAccessFromServer(
-        cred.user.uid,
-        cred.user.email || email,
-        name.trim() || cred.user.displayName || ''
+        createdUser.uid,
+        resolvedEmail,
+        resolvedName
       );
       if (confirmed) {
         setUserAccess(confirmed);
         setUserAccessReady(true);
       }
+
+      const canEnterNow =
+        siteLiveRef.current || confirmed?.role === 'admin' || isAdminEmail(resolvedEmail);
+
+      if (canEnterNow) {
+        // Initialize workspace and immediately persist the Coach Record entered on Step 2
+        const loaded = await loadCoachCloudWorkspace({
+          uid: createdUser.uid,
+          email: resolvedEmail,
+          displayName: resolvedName,
+        });
+
+        const fullProfile: CoachProfile = {
+          ...loaded.db.coach,
+          ...payload.profile,
+          name: resolvedName,
+          email: resolvedEmail,
+          profileCompleted: true,
+        };
+
+        const speechLanguage: EngineSettings['speechLanguage'] =
+          fullProfile.preferredLanguage === 'ta'
+            ? 'ta-IN'
+            : fullProfile.preferredLanguage === 'en-IN'
+            ? 'en-IN'
+            : 'auto';
+
+        const nextSettings: EngineSettings = {
+          ...loaded.db.settings,
+          speechLanguage,
+        };
+
+        await updateCoachProfileCloud(createdUser.uid, fullProfile);
+        await updateCoachSettingsCloud(createdUser.uid, nextSettings);
+
+        const nextMemory: HerbaMemory = {
+          ...loaded.memory,
+          coachingStyleNotes: payload.styleNotes,
+        };
+        await saveHerbaMemoryCloud(createdUser.uid, nextMemory);
+        memoryRef.current = nextMemory;
+        setMemory(nextMemory);
+
+        let seededCustomers = loaded.db.customers;
+        let seededReadings = loaded.db.readings;
+        let seededFollowUps = loaded.db.followUps;
+
+        if (payload.seedSampleData && loaded.db.customers.length === 0) {
+          const seed = await seedStarterCustomersCloud(createdUser.uid);
+          seededCustomers = seed.customers;
+          seededReadings = seed.readings;
+          seededFollowUps = seed.followUps;
+        }
+
+        const updatedDb: HerbaDatabase = {
+          ...loaded.db,
+          coach: fullProfile,
+          settings: nextSettings,
+          customers: seededCustomers,
+          readings: seededReadings,
+          followUps: seededFollowUps,
+        };
+
+        dbRef.current = updatedDb;
+        setDb(updatedDb);
+        void saveDatabase(updatedDb);
+        hydratedUidRef.current = createdUser.uid;
+        setActiveCustomerId(updatedDb.customers[0]?.id || '');
+        activeCustomerIdRef.current = updatedDb.customers[0]?.id || '';
+
+        const greeting = buildProactiveBriefing(updatedDb);
+        cloudMessageIdsRef.current = [];
+        chatHistoryRef.current = [];
+        setTranscript([
+          {
+            id: `welcome-${Date.now()}`,
+            role: 'herba',
+            text: greeting,
+            timestamp: new Date().toISOString(),
+          },
+        ]);
+        setNeedsOnboarding(false);
+        setActivePage('home');
+      }
     } catch (err) {
-      setAuthError(formatAuthError(err));
+      const msg = formatAuthError(err);
+      setAuthError(msg);
+      throw new Error(msg);
     } finally {
       pendingSignupKeyRef.current = null;
       setActivatingAccess(false);
@@ -2452,7 +2522,8 @@ export default function App() {
         <CoachSignInScreen
           onSignInWithGoogle={handleSignInWithGoogle}
           onSignInWithEmail={handleSignInWithEmail}
-          onSignUpWithEmail={handleSignUpWithEmail}
+          onVerifyActivationKey={validateActivationKeyCloud}
+          onCompleteRegistration={handleCompleteRegistration}
           onResetPassword={handleResetPassword}
           error={authError}
           infoNotice={
@@ -2484,7 +2555,8 @@ export default function App() {
       <CoachSignInScreen
         onSignInWithGoogle={handleSignInWithGoogle}
         onSignInWithEmail={handleSignInWithEmail}
-        onSignUpWithEmail={handleSignUpWithEmail}
+        onVerifyActivationKey={validateActivationKeyCloud}
+        onCompleteRegistration={handleCompleteRegistration}
         onResetPassword={handleResetPassword}
         error={authError}
         infoNotice={authNotice}
