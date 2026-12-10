@@ -26,6 +26,7 @@ import {
   ChevronLeft,
   ChevronRight,
   LogOut,
+  MessageSquare,
 } from 'lucide-react';
 import type {
   ActiveLecture,
@@ -53,6 +54,7 @@ interface HomePageProps {
   voiceName: string;
   speechLanguage: string;
   avatarEmotion: AvatarEmotion;
+  avatarEmotionNonce?: number;
   audioLevelRef: React.MutableRefObject<number>;
   transcript: TranscriptEntry[];
   pendingConfirmation: PendingConfirmation | null;
@@ -117,6 +119,7 @@ export const HomePage: React.FC<HomePageProps> = ({
   voiceName,
   speechLanguage,
   avatarEmotion,
+  avatarEmotionNonce = 0,
   audioLevelRef,
   transcript,
   pendingConfirmation,
@@ -156,6 +159,8 @@ export const HomePage: React.FC<HomePageProps> = ({
   const [attachedImg, setAttachedImg] = useState<{ base64: string; mimeType: string; preview: string } | null>(null);
   const [nowText, setNowText] = useState('');
   const [mobileCoachOpen, setMobileCoachOpen] = useState(false);
+  const [chatOpen, setChatOpen] = useState(false);
+  const [lastSeenCount, setLastSeenCount] = useState(() => transcript.length);
   const transcriptEndRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const meterBarsRef = useRef<Array<HTMLSpanElement | null>>([]);
@@ -221,8 +226,24 @@ export const HomePage: React.FC<HomePageProps> = ({
   }, []);
 
   useEffect(() => {
-    transcriptEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [transcript, pendingConfirmation]);
+    if (chatOpen) {
+      setLastSeenCount(transcript.length);
+      transcriptEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    } else if (transcript.length < lastSeenCount) {
+      setLastSeenCount(transcript.length);
+    }
+  }, [transcript, pendingConfirmation, chatOpen, lastSeenCount]);
+
+  useEffect(() => {
+    if (!chatOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setChatOpen(false);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [chatOpen]);
+
+  const unreadCount = chatOpen ? 0 : Math.max(0, transcript.length - lastSeenCount);
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -529,11 +550,11 @@ export const HomePage: React.FC<HomePageProps> = ({
 
   return (
     <div className="flex flex-col lg:flex-row gap-2 lg:gap-3.5 h-full min-h-0 overflow-hidden">
-      {/* Center Column: Hero Mascot Stage (50% mobile) + Transcript & Command Bar (50% mobile) */}
-      <div className="flex-1 flex flex-col gap-2 lg:gap-3.5 min-w-0 min-h-0 h-full overflow-hidden">
-        {/* Hero Stage — ~50% of mobile viewport, zero overflow/hanging */}
-        <section className="herba-hero-shell relative rounded-[20px] border border-[#AEC3B0]/30 px-3.5 pt-2.5 pb-1.5 sm:px-6 sm:pt-5 sm:pb-4 flex flex-col items-center justify-between h-[52%] shrink-0 overflow-hidden lg:h-auto lg:min-h-[340px] lg:flex-[1.15]">
-          <div className="w-full flex items-center sm:items-start justify-between gap-2 sm:gap-4 shrink-0">
+      {/* Center Column: Expanded Focused Hero Mascot Stage + Compact Command Bar */}
+      <div className="flex-1 flex flex-col gap-2 lg:gap-3 min-w-0 min-h-0 h-full overflow-hidden">
+        {/* Hero Stage — fills primary viewport height with centered, larger avatar & floating chat trigger */}
+        <section className="herba-hero-shell relative rounded-[20px] border border-[#AEC3B0]/30 px-3.5 pt-2.5 pb-3 sm:px-6 sm:pt-5 sm:pb-5 flex flex-col items-center justify-between flex-1 min-h-0 overflow-hidden">
+          <div className="w-full flex items-center sm:items-start justify-between gap-2 sm:gap-4 shrink-0 z-10">
             <div className="min-w-0 flex-1">
               <h1 className="text-[17px] sm:text-[28px] font-extrabold tracking-tight text-[#F5F9EF] leading-tight truncate">
                 {isIntro ? `Meeting with ${coachName}` : `${getGreeting()}, ${coachName}.`}
@@ -552,13 +573,20 @@ export const HomePage: React.FC<HomePageProps> = ({
               <button
                 type="button"
                 onClick={() => onNavigate('settings')}
-                className="hidden sm:inline-flex items-center gap-1.5 rounded-xl bg-[#0F2A1D]/65 border border-[#AEC3B0]/25 px-3 py-1.5 text-xs font-semibold text-[#AEC3B0] hover:text-[#F5F9EF] hover:border-[#AEC3B0]/50 transition-colors cursor-pointer"
+                className="hidden sm:inline-flex items-center gap-1.5 rounded-xl bg-[#0F2A1D]/65 border border-[#AEC3B0]/25 px-3 py-1.5 text-xs font-semibold text-[#AEC3B0] hover:text-[#F5F9EF] hover:border-[#AEC3B0]/50 transition-colors cursor-pointer whitespace-nowrap"
                 title="Change Herba voice, avatar style & speech language in Settings"
               >
                 <span>Voice: {voiceName}</span>
-                {speechLanguage && speechLanguage !== 'auto' && (
-                  <span className="text-[#E3EED4]">· {speechLanguage === 'ta-IN' ? 'தமிழ்' : speechLanguage}</span>
-                )}
+                <span className="text-[#E3EED4]">
+                  ·{' '}
+                  {speechLanguage === 'ta-IN'
+                    ? 'தமிழ்'
+                    : speechLanguage === 'tanglish'
+                    ? 'Tanglish'
+                    : speechLanguage === 'en-US'
+                    ? 'English (US)'
+                    : 'English'}
+                </span>
               </button>
               <button
                 type="button"
@@ -575,81 +603,142 @@ export const HomePage: React.FC<HomePageProps> = ({
             </div>
           </div>
 
-          <div className="flex-1 w-full min-h-0 flex items-center justify-center overflow-hidden">
+          <div className="flex-1 w-full min-h-0 flex items-center justify-center overflow-hidden py-1 sm:py-2">
             <HerbaAvatar
               state={herbaState}
               statusDetail={statusDetail}
               style={avatarStyle}
               emotion={avatarEmotion}
+              emotionNonce={avatarEmotionNonce}
               micMuted={isMuted}
               voiceMuted={!speakResponses}
               audioLevelRef={audioLevelRef}
-              size={320}
+              size={480}
               responsive
             />
           </div>
+
+          {/* Floating Chat Transcript Popover — anchored above the round chat button */}
+          {chatOpen && (
+            <div
+              role="dialog"
+              aria-label="Conversation transcript"
+              className="absolute inset-x-3 bottom-[70px] sm:inset-x-auto sm:right-5 sm:bottom-[82px] sm:w-[420px] md:w-[460px] max-h-[calc(100%-86px)] sm:max-h-[min(430px,calc(100%-104px))] z-20 flex flex-col rounded-2xl bg-[#0B2016]/95 border border-[#AEC3B0]/35 shadow-2xl backdrop-blur-md overflow-hidden"
+            >
+              <div className="shrink-0 flex items-center justify-between gap-2 px-3.5 py-2.5 border-b border-[#AEC3B0]/20 bg-[#0F2A1D]/90">
+                <div className="flex items-center gap-2 min-w-0">
+                  <MessageSquare className="w-4 h-4 text-[#E3EED4] shrink-0" />
+                  <span className="text-xs font-bold text-[#F5F9EF] truncate">Conversation</span>
+                  <span className="text-[11px] text-[#AEC3B0] tabular-nums whitespace-nowrap">
+                    · {transcript.length} {transcript.length === 1 ? 'message' : 'messages'}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setChatOpen(false)}
+                  aria-label="Hide conversation"
+                  className="h-7 w-7 inline-flex items-center justify-center rounded-lg text-[#AEC3B0] hover:text-[#F5F9EF] hover:bg-[#223D2B]/80 transition-colors cursor-pointer shrink-0"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="flex-1 min-h-0 overflow-y-auto px-3.5 py-3 space-y-2.5">
+                {transcript.length === 0 ? (
+                  <p className="text-xs text-[#AEC3B0] py-4 text-center">
+                    Start a conversation with Herba by voice or message below.
+                  </p>
+                ) : (
+                  transcript.map((entry) => (
+                    <div key={entry.id} className="text-[13px] sm:text-sm leading-relaxed">
+                      {entry.role === 'herba' ? (
+                        <div className="text-[#F5F9EF]">
+                          <span className="font-bold text-[#E3EED4]">Herba: </span>
+                          <span className="whitespace-pre-wrap">{entry.text}</span>
+                          {entry.toolsUsed && entry.toolsUsed.length > 0 && (
+                            <div className="mt-1 text-[11px] text-[#AEC3B0]">
+                              Actions executed: {entry.toolsUsed.join(' · ')}
+                            </div>
+                          )}
+                        </div>
+                      ) : entry.role === 'user' ? (
+                        <div className="text-[#AEC3B0]">
+                          <span className="font-bold text-[#F5F9EF]">{isIntro ? 'Customer' : coachName}: </span>
+                          <span>{entry.text}</span>
+                          {entry.imagePreview && (
+                            <img
+                              src={entry.imagePreview}
+                              alt="Attached scale screenshot"
+                              className="mt-1.5 h-14 sm:h-16 w-auto rounded-lg border border-[#AEC3B0]/30 object-cover"
+                            />
+                          )}
+                        </div>
+                      ) : (
+                        <div className="text-xs text-[#AEC3B0] italic">{entry.text}</div>
+                      )}
+                    </div>
+                  ))
+                )}
+                <div ref={transcriptEndRef} />
+              </div>
+            </div>
+          )}
+
+          {/* Floating Round Chat Toggle Button — bottom-right corner of avatar stage */}
+          <button
+            type="button"
+            onClick={() => setChatOpen((prev) => !prev)}
+            aria-label={chatOpen ? 'Hide chat conversation' : 'Show chat conversation'}
+            aria-expanded={chatOpen}
+            title={chatOpen ? 'Hide chat transcript' : 'Open chat transcript'}
+            className={`absolute bottom-3.5 right-3.5 sm:bottom-5 sm:right-5 z-20 h-12 w-12 sm:h-14 sm:w-14 rounded-full inline-flex items-center justify-center border shadow-xl transition-all duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E3EED4] ${
+              chatOpen
+                ? 'bg-[#E3EED4] border-[#E3EED4] text-[#0F2A1D] hover:bg-[#F5F9EF]'
+                : 'bg-[#0F2A1D]/90 border-[#AEC3B0]/45 text-[#E3EED4] hover:bg-[#1B3A29] hover:border-[#E3EED4]/80 hover:scale-[1.04] active:scale-95 backdrop-blur-sm'
+            }`}
+          >
+            {chatOpen ? (
+              <X className="w-5 h-5 sm:w-6 sm:h-6" />
+            ) : (
+              <MessageSquare className="w-5 h-5 sm:w-6 sm:h-6" />
+            )}
+            {unreadCount > 0 && (
+              <span
+                aria-label={`${unreadCount} unread ${unreadCount === 1 ? 'message' : 'messages'}`}
+                className="absolute -top-1 -right-1 min-w-[20px] h-5 px-1 rounded-full bg-[#D97757] text-white text-[11px] font-extrabold tabular-nums inline-flex items-center justify-center border border-[#0F2A1D] shadow-md"
+              >
+                {unreadCount > 9 ? '9+' : unreadCount}
+              </span>
+            )}
+          </button>
         </section>
 
-        {/* Bottom Command & Transcript Panel — fills remaining ~48% cleanly with internal scroll only */}
-        <section className="herba-command-bar rounded-[18px] border border-[#AEC3B0]/25 p-2.5 sm:p-3.5 flex flex-col gap-2 sm:gap-3 flex-1 min-h-0 overflow-hidden lg:min-h-[245px]">
-          {/* Scrolling Transcript */}
-          <div className="flex-1 min-h-0 overflow-y-auto rounded-xl bg-[#0F2A1D] border border-[#AEC3B0]/20 px-3 py-2.5 sm:px-4 sm:py-3 space-y-2 sm:space-y-2.5 lg:min-h-[115px] lg:max-h-[220px]">
-            {transcript.map((entry) => (
-              <div key={entry.id} className="text-[13px] sm:text-sm leading-relaxed">
-                {entry.role === 'herba' ? (
-                  <div className="text-[#F5F9EF]">
-                    <span className="font-bold text-[#E3EED4]">Herba: </span>
-                    <span className="whitespace-pre-wrap">{entry.text}</span>
-                    {entry.toolsUsed && entry.toolsUsed.length > 0 && (
-                      <div className="mt-1 text-[11px] text-[#AEC3B0]">
-                        Actions executed: {entry.toolsUsed.join(' · ')}
-                      </div>
-                    )}
-                  </div>
-                ) : entry.role === 'user' ? (
-                  <div className="text-[#AEC3B0]">
-                    <span className="font-bold text-[#F5F9EF]">{isIntro ? 'Customer' : coachName}: </span>
-                    <span>{entry.text}</span>
-                    {entry.imagePreview && (
-                      <img
-                        src={entry.imagePreview}
-                        alt="Attached scale screenshot"
-                        className="mt-1.5 h-14 sm:h-16 w-auto rounded-lg border border-[#AEC3B0]/30 object-cover"
-                      />
-                    )}
-                  </div>
-                ) : (
-                  <div className="text-xs text-[#AEC3B0] italic">{entry.text}</div>
-                )}
+        {/* Compact Bottom Command Bar — quick actions, contextual strips & input */}
+        <section className="herba-command-bar shrink-0 rounded-[18px] border border-[#AEC3B0]/25 p-2.5 sm:p-3.5 flex flex-col gap-2 sm:gap-2.5">
+          {pendingConfirmation && (
+            <div className="shrink-0 rounded-xl border border-[#D97757] bg-[#D97757]/15 p-2.5 sm:p-3 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-xs text-[#F5F9EF]">
+                <AlertTriangle className="w-4 h-4 text-[#D97757] shrink-0" />
+                <span>{pendingConfirmation.message}</span>
               </div>
-            ))}
-
-            {pendingConfirmation && (
-              <div className="rounded-xl border border-[#D97757] bg-[#D97757]/15 p-2.5 sm:p-3 flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2 text-xs text-[#F5F9EF]">
-                  <AlertTriangle className="w-4 h-4 text-[#D97757] shrink-0" />
-                  <span>{pendingConfirmation.message}</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={onCancelAction}
-                    className="px-3 py-1.5 rounded-lg bg-[#0F2A1D] border border-[#AEC3B0]/30 text-xs font-semibold text-[#AEC3B0] hover:text-white cursor-pointer"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="button"
-                    onClick={onConfirmAction}
-                    className="px-3 py-1.5 rounded-lg bg-[#D97757] text-xs font-bold text-white hover:bg-[#c36446] cursor-pointer"
-                  >
-                    Confirm Delete
-                  </button>
-                </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={onCancelAction}
+                  className="px-3 py-1.5 rounded-lg bg-[#0F2A1D] border border-[#AEC3B0]/30 text-xs font-semibold text-[#AEC3B0] hover:text-white cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={onConfirmAction}
+                  className="px-3 py-1.5 rounded-lg bg-[#D97757] text-xs font-bold text-white hover:bg-[#c36446] cursor-pointer"
+                >
+                  Confirm Delete
+                </button>
               </div>
-            )}
-            <div ref={transcriptEndRef} />
-          </div>
+            </div>
+          )}
 
           {/* Quick-Action Buttons (Scroll Wheel, Touch Swipe & < > Arrows) or Mobile Intro Mode Strip */}
           {!isIntro ? (

@@ -90,7 +90,11 @@ import {
   type ToolExecutionContext,
 } from './services/herbaBrain';
 import { HerbaVoiceEngine } from './services/voiceEngine';
-import { HerbaBrandMark, inferEmotion } from './components/HerbaAvatar';
+import {
+  HerbaBrandMark,
+  detectDirectEmotionCommand,
+  inferEmotion,
+} from './components/HerbaAvatar';
 import {
   CoachSignInScreen,
   CoachSignupOnboarding,
@@ -276,6 +280,46 @@ export default function App() {
   const [herbaState, setHerbaState] = useState<HerbaState>('idle');
   const [statusDetail, setStatusDetail] = useState('');
   const [avatarEmotion, setAvatarEmotion] = useState<AvatarEmotion>('neutral');
+  const [avatarEmotionNonce, setAvatarEmotionNonce] = useState(0);
+  const emotionResetTimerRef = useRef<number | null>(null);
+  const explicitEmotionUntilRef = useRef<number>(0);
+
+  const triggerAvatarEmotion = useCallback(
+    (rawEmotion: AvatarEmotion, durationMs = 5800, isExplicit = false) => {
+      // Strict guardrail: never use laugh during Customer Introduction Mode
+      const safeEmotion: AvatarEmotion =
+        handoffRef.current?.active && rawEmotion === 'laugh' ? 'smile' : rawEmotion;
+
+      if (emotionResetTimerRef.current) {
+        window.clearTimeout(emotionResetTimerRef.current);
+        emotionResetTimerRef.current = null;
+      }
+
+      setAvatarEmotion(safeEmotion);
+      setAvatarEmotionNonce((n) => n + 1);
+
+      if (isExplicit && safeEmotion !== 'neutral') {
+        explicitEmotionUntilRef.current = Date.now() + durationMs;
+      }
+
+      if (safeEmotion !== 'neutral') {
+        emotionResetTimerRef.current = window.setTimeout(() => {
+          setAvatarEmotion('neutral');
+          emotionResetTimerRef.current = null;
+        }, durationMs);
+      }
+    },
+    []
+  );
+
+  useEffect(() => {
+    return () => {
+      if (emotionResetTimerRef.current) {
+        window.clearTimeout(emotionResetTimerRef.current);
+      }
+    };
+  }, []);
+
   const [transcript, setTranscript] = useState<TranscriptEntry[]>([]);
   const transcriptRef = useRef<TranscriptEntry[]>([]);
   transcriptRef.current = transcript;
@@ -346,6 +390,7 @@ export default function App() {
   // Conversation history & abort controller
   const chatHistoryRef = useRef<Array<{ role: 'user' | 'model'; parts: Array<{ text: string }> }>>([]);
   const liveUserTurnBufferRef = useRef<string>('');
+  const liveTurnEmotionAppliedRef = useRef<boolean>(false);
   const abortRef = useRef<AbortController | null>(null);
   const voiceRef = useRef<HerbaVoiceEngine | null>(null);
   const fallbackAudioLevelRef = useRef<number>(0);
@@ -816,11 +861,13 @@ export default function App() {
         };
 
         const speechLanguage: EngineSettings['speechLanguage'] =
-          fullProfile.preferredLanguage === 'ta'
+          fullProfile.preferredLanguage === 'ta' || fullProfile.preferredLanguage === 'ta-IN'
             ? 'ta-IN'
-            : fullProfile.preferredLanguage === 'en-IN'
-            ? 'en-IN'
-            : 'auto';
+            : fullProfile.preferredLanguage === 'tanglish'
+            ? 'tanglish'
+            : fullProfile.preferredLanguage === 'en-US'
+            ? 'en-US'
+            : 'en-IN';
 
         const nextSettings: EngineSettings = {
           ...loaded.db.settings,
@@ -944,11 +991,13 @@ export default function App() {
     if (!uid || !currentDb) return;
 
     const speechLanguage: EngineSettings['speechLanguage'] =
-      profile.preferredLanguage === 'ta'
+      profile.preferredLanguage === 'ta' || profile.preferredLanguage === 'ta-IN'
         ? 'ta-IN'
-        : profile.preferredLanguage === 'en-IN'
-        ? 'en-IN'
-        : 'auto';
+        : profile.preferredLanguage === 'tanglish'
+        ? 'tanglish'
+        : profile.preferredLanguage === 'en-US'
+        ? 'en-US'
+        : 'en-IN';
 
     const nextSettings: EngineSettings = {
       ...currentDb.settings,
@@ -1818,6 +1867,8 @@ export default function App() {
         handleUpdateMemory(next);
       },
       startLecture,
+      triggerEmotion: (emotion, durationMs) =>
+        triggerAvatarEmotion(emotion, durationMs ?? 5800, true),
     }),
     [
       addCustomer,
@@ -1831,6 +1882,7 @@ export default function App() {
       endIntroMode,
       handleUpdateMemory,
       startLecture,
+      triggerAvatarEmotion,
     ]
   );
 
@@ -1999,6 +2051,11 @@ export default function App() {
         }
       }
 
+      const immediateEmo = detectDirectEmotionCommand(text, !handoffRef.current?.active);
+      if (immediateEmo) {
+        triggerAvatarEmotion(immediateEmo, 6200, true);
+      }
+
       setHerbaState('thinking');
       setStatusDetail('');
 
@@ -2049,7 +2106,17 @@ export default function App() {
           },
         }));
 
-        setAvatarEmotion(inferEmotion(result.reply));
+        if (result.emotion && result.emotion !== 'neutral') {
+          triggerAvatarEmotion(result.emotion, 6000, true);
+        } else if (Date.now() > explicitEmotionUntilRef.current) {
+          const inferred = inferEmotion(result.reply, {
+            userText: text,
+            allowLaugh: !handoffRef.current?.active,
+          });
+          if (inferred !== 'neutral') {
+            triggerAvatarEmotion(inferred, 5800, false);
+          }
+        }
         const herbaEntry: TranscriptEntry = {
           id: `h-${Date.now()}`,
           role: 'herba',
@@ -2133,6 +2200,7 @@ export default function App() {
       handleUpdateMemory,
       persistChatMessageWithPrune,
       startLecture,
+      triggerAvatarEmotion,
     ]
   );
 
@@ -2177,14 +2245,42 @@ export default function App() {
           setHandoffDraft(merged);
           handoffRef.current = merged;
         }
+        const directEmo = detectDirectEmotionCommand(
+          liveUserTurnBufferRef.current,
+          !handoffRef.current?.active
+        );
+        if (directEmo && !liveTurnEmotionAppliedRef.current) {
+          liveTurnEmotionAppliedRef.current = true;
+          triggerAvatarEmotion(directEmo, 6200, true);
+        }
       },
       onAssistantTranscript: (text, isFinal) => {
         if (!text.trim()) return;
         const finalId = isFinal ? `vh-${Date.now()}` : 'live-streaming-herba';
+        if (!isFinal && !liveTurnEmotionAppliedRef.current && text.length >= 12) {
+          const streamedEmo = inferEmotion(text, {
+            userText: liveUserTurnBufferRef.current,
+            allowLaugh: !handoffRef.current?.active,
+          });
+          if (streamedEmo !== 'neutral') {
+            liveTurnEmotionAppliedRef.current = true;
+            triggerAvatarEmotion(streamedEmo, 6000, false);
+          }
+        }
         if (isFinal) {
-          setAvatarEmotion(inferEmotion(text));
           const userSpoken = liveUserTurnBufferRef.current.trim();
           liveUserTurnBufferRef.current = '';
+          const alreadyApplied = liveTurnEmotionAppliedRef.current;
+          liveTurnEmotionAppliedRef.current = false;
+          if (!alreadyApplied && Date.now() > explicitEmotionUntilRef.current) {
+            const inferred = inferEmotion(text, {
+              userText: userSpoken,
+              allowLaugh: !handoffRef.current?.active,
+            });
+            if (inferred !== 'neutral') {
+              triggerAvatarEmotion(inferred, 5800, false);
+            }
+          }
           if (!handoffRef.current?.active) {
             if (userSpoken) {
               chatHistoryRef.current = [
@@ -2246,8 +2342,11 @@ export default function App() {
       onLiveToolCall: async (calls) => {
         const responses: Array<{ id?: string; name: string; response: Record<string, unknown> }> = [];
         for (const c of calls) {
-          setHerbaState('working');
-          setStatusDetail(c.name.replace(/_/g, ' '));
+          const isSilentEmotion = c.name === 'express_avatar_emotion';
+          if (!isSilentEmotion) {
+            setHerbaState('working');
+            setStatusDetail(c.name.replace(/_/g, ' '));
+          }
           const res = await executeHerbaTool(c.name, c.args || {}, toolCtxRef.current);
           responses.push({ id: c.id, name: c.name, response: res });
         }
@@ -2313,6 +2412,7 @@ export default function App() {
       handoffDraft: handoffRef.current,
       memory: memoryRef.current,
       recentTranscript: transcriptRef.current,
+      isLiveVoice: true,
     });
 
     const mode = await engine.startVoice({
@@ -2410,10 +2510,14 @@ export default function App() {
   const handleApplySettings = useCallback(
     (nextSettings: EngineSettings) => {
       const prevSettings = dbRef.current?.settings;
+      const resolvedSpeechLang: EngineSettings['speechLanguage'] =
+        nextSettings.speechLanguage && nextSettings.speechLanguage !== 'auto'
+          ? nextSettings.speechLanguage
+          : 'en-IN';
       const normalized: EngineSettings = {
         ...nextSettings,
         engineMode: 'gemini_live',
-        speechLanguage: nextSettings.speechLanguage || 'auto',
+        speechLanguage: resolvedSpeechLang,
       };
 
       // Update ref synchronously so immediate TTS/Live calls never see stale voice settings
@@ -2428,10 +2532,20 @@ export default function App() {
         );
       }
 
+      const prevLang =
+        prevSettings?.speechLanguage && prevSettings.speechLanguage !== 'auto'
+          ? prevSettings.speechLanguage
+          : 'en-IN';
+      const langChanged = prevLang !== resolvedSpeechLang;
+      if (langChanged) {
+        // Clear prior-language turn history so the model immediately switches to the newly configured language
+        chatHistoryRef.current = [];
+      }
+
       const voiceOrLangChanged =
         !prevSettings ||
         prevSettings.voiceName !== normalized.voiceName ||
-        (prevSettings.speechLanguage || 'auto') !== (normalized.speechLanguage || 'auto');
+        langChanged;
 
       const engine = voiceRef.current;
       if (!engine) return;
@@ -2453,6 +2567,7 @@ export default function App() {
           handoffDraft: handoffRef.current,
           memory: memoryRef.current,
           recentTranscript: transcriptRef.current,
+          isLiveVoice: true,
         });
         void engine
           .startVoice({
@@ -2794,6 +2909,7 @@ export default function App() {
             voiceName={db.settings.voiceName}
             speechLanguage={db.settings.speechLanguage || 'auto'}
             avatarEmotion={avatarEmotion}
+            avatarEmotionNonce={avatarEmotionNonce}
             audioLevelRef={voiceRef.current?.audioLevelRef || fallbackAudioLevelRef}
             transcript={transcript}
             pendingConfirmation={pendingConfirmation}
@@ -3054,6 +3170,8 @@ export default function App() {
               const sample =
                 language === 'ta-IN'
                   ? `வணக்கம் ${db.coach.name}! நான் ஹெர்பா. இன்று உங்கள் வாடிக்கையாளர்களின் ஆரோக்கிய முன்னேற்றத்தைப் பார்க்கலாமா?`
+                  : language === 'tanglish'
+                  ? `Vanakkam ${db.coach.name}! Naan Herba pesuren. Inniku unga customers-oda wellness progress paarkalaama?`
                   : `Hello ${db.coach.name}, this is Herba speaking with the ${voiceName} voice. Ready to support your wellness coaching today.`;
               await voiceRef.current?.speakText(sample, voiceName, language);
             }}

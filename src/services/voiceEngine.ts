@@ -700,7 +700,7 @@ export class HerbaVoiceEngine {
   private startMicCapture(): void {
     if (!this.inputCtx || !this.micStream || !this.inputAnalyser) return;
     const source = this.inputCtx.createMediaStreamSource(this.micStream);
-    const processor = this.inputCtx.createScriptProcessor(4096, 1, 1);
+    const processor = this.inputCtx.createScriptProcessor(2048, 1, 1);
     this.processor = processor;
 
     // Route processor through a zero-gain node so it stays active WITHOUT feeding mic audio back out the speakers
@@ -750,7 +750,7 @@ export class HerbaVoiceEngine {
     src.connect(this.outputAnalyser);
 
     const now = this.outputCtx.currentTime;
-    if (this.nextStartTime < now) this.nextStartTime = now + 0.035;
+    if (this.nextStartTime < now) this.nextStartTime = now + 0.02;
     src.start(this.nextStartTime);
     this.nextStartTime += audioBuf.duration;
 
@@ -810,7 +810,12 @@ export class HerbaVoiceEngine {
     const rec = new SpeechRec();
     rec.continuous = true;
     rec.interimResults = false;
-    rec.lang = speechLanguage && speechLanguage !== 'auto' ? speechLanguage : 'en-IN';
+    rec.lang =
+      speechLanguage === 'ta-IN'
+        ? 'ta-IN'
+        : speechLanguage === 'en-US'
+        ? 'en-US'
+        : 'en-IN';
 
     let fatalError = false;
     let rapidRestarts = 0;
@@ -1350,8 +1355,8 @@ export class HerbaVoiceEngine {
 
     window.speechSynthesis.cancel();
     const chunks = this.splitIntoSpeechChunks(text, 240);
-    const isTamil = /[\u0B80-\u0BFF]/.test(text) || language === 'ta-IN';
-    const targetLang = isTamil ? 'ta-IN' : language !== 'auto' ? language : 'en-IN';
+    const isTamil = language === 'ta-IN' || (/[\u0B80-\u0BFF]/.test(text) && language !== 'en-IN' && language !== 'en-US');
+    const targetLang = isTamil ? 'ta-IN' : language === 'en-US' ? 'en-US' : 'en-IN';
     const voices = window.speechSynthesis.getVoices();
     const matchedVoice =
       voices.find((v) => v.lang.toLowerCase() === targetLang.toLowerCase()) ||

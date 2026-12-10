@@ -7,6 +7,7 @@ import { WebSocketServer, WebSocket } from 'ws';
 import {
   GoogleGenAI,
   Modality,
+  ThinkingLevel,
   Type,
   type FunctionDeclaration,
   type LiveServerMessage,
@@ -483,12 +484,12 @@ const HERBA_TOOLS: FunctionDeclaration[] = [
   {
     name: 'update_coach_app_settings',
     description:
-      'Change HerbaRAJ app options hands-free by voice: switch workspace mode (Assistant Mode or Coach Mode), speech language (auto, ta-IN, en-IN, en-US), Herba voice (Zephyr, Aoede, Kore, Puck, Charon, Fenrir, Leda, Orus), avatar style (minimal_boy, handsome_boy, cute_robot, holo_blob), or toggle spoken replies on/off.',
+      'Change HerbaRAJ app options hands-free by voice: switch workspace mode (Assistant Mode or Coach Mode), speech language (en-IN, en-US, ta-IN, tanglish), Herba voice (Zephyr, Aoede, Kore, Puck, Charon, Fenrir, Leda, Orus), avatar style (minimal_boy, handsome_boy, cute_robot, holo_blob), or toggle spoken replies on/off.',
     parameters: {
       type: Type.OBJECT,
       properties: {
         workspace_mode: { type: Type.STRING, description: 'Assistant Mode or Coach Mode.' },
-        speech_language: { type: Type.STRING, description: 'auto, ta-IN, en-IN, or en-US.' },
+        speech_language: { type: Type.STRING, description: 'en-IN, en-US, ta-IN (Tamil), or tanglish.' },
         voice_name: { type: Type.STRING, description: 'Voice name such as Zephyr, Aoede, Kore, Puck, Charon, Fenrir.' },
         speak_responses: { type: Type.BOOLEAN, description: 'true to speak replies aloud, false to silence Herba replies.' },
         avatar_style: { type: Type.STRING, description: 'minimal_boy, handsome_boy, cute_robot, or holo_blob.' },
@@ -608,26 +609,28 @@ const CUSTOMER_INTRO_TOOLS: FunctionDeclaration[] = [
 
 const CHAT_MODEL_LADDER = [
   'gemini-4-hydrogen',
-  'gemini-3.1-flash-lite',
   'gemini-3.5-flash-lite',
-  'gemini-flash-latest',
-  'gemini-flash-lite-latest',
 ];
 
 const HEALTH_MODEL_LADDER = [
-  'gemini-3.1-flash-lite',
   'gemini-3.5-flash-lite',
-  'gemini-flash-lite-latest',
-  'gemini-flash-latest',
   'gemini-4-hydrogen',
 ];
 
 const LECTURE_MODEL_LADDER = [
-  'gemini-3.1-flash-lite',
   'gemini-4-hydrogen',
   'gemini-3.5-flash-lite',
-  'gemini-flash-latest',
 ];
+
+function getFastThinkingConfig(model: string): { thinkingLevel: ThinkingLevel } | undefined {
+  if (model === 'gemini-4-hydrogen') {
+    return { thinkingLevel: ThinkingLevel.LOW };
+  }
+  if (model === 'gemini-3.5-flash-lite') {
+    return { thinkingLevel: ThinkingLevel.MINIMAL };
+  }
+  return undefined;
+}
 
 const modelCooldownUntil = new Map<string, number>();
 
@@ -835,6 +838,9 @@ async function createServer() {
           client.models.generateContent({
             model,
             contents: 'Reply with OK',
+            config: {
+              thinkingConfig: getFastThinkingConfig(model),
+            },
           })
       );
       return res.json({
@@ -889,6 +895,7 @@ async function createServer() {
             contents: contents as never,
             config: {
               systemInstruction,
+              thinkingConfig: getFastThinkingConfig(model),
               tools: [{ functionDeclarations: activeTools }],
             },
           })
@@ -926,7 +933,7 @@ async function createServer() {
     'ALLOWED TOPICS ONLY: human health, fitness, exercise, nutrition, macros, hydration, sleep, body composition, wellness habits, dietary supplements, and Herbalife Nutrition products (including Niteworks, Formula 1, Afresh, Herbalife24, etc.).',
     'STRICT GUARDRAIL: If the user query is NOT genuinely about health, fitness, nutrition, wellness, or Herbalife products (for example: politics, news, movies, music, coding, programming, finance, stocks, crypto, travel, weather, cars, sports scores, celebrity gossip, or general trivia), output EXACTLY the single token: BLOCKED_OFF_TOPIC',
     'When the query IS on-topic, use Google Search to retrieve accurate, up-to-date facts.',
-    'Summarize clearly in 3-6 factual bullet points or concise paragraphs. Include key ingredients, typical usage/serving guidance, and standard wellness disclaimers when relevant. Never claim any product diagnoses, treats, cures, or prevents disease.',
+    'Summarize clearly in 2-4 crisp, factual sentences (under ~75 words) covering key ingredients or practical guidance plus a brief wellness disclaimer only when relevant. Never claim any product diagnoses, treats, cures, or prevents disease.',
   ].join('\n');
 
   const OFF_TOPIC_FAST_BLOCK =
@@ -963,6 +970,7 @@ async function createServer() {
             contents: `Search query (health/fitness/nutrition/Herbalife only): ${query}`,
             config: {
               systemInstruction: STRICT_HEALTH_WEB_SEARCH_INSTRUCTION,
+              thinkingConfig: getFastThinkingConfig(model),
               tools: [{ googleSearch: {} }],
             },
           })
@@ -1044,6 +1052,7 @@ async function createServer() {
               ],
             },
             config: {
+              thinkingConfig: getFastThinkingConfig(model),
               responseMimeType: 'application/json',
               responseSchema: {
                 type: Type.OBJECT,
@@ -1140,11 +1149,13 @@ async function createServer() {
 
       const durationMinutes = Math.max(3, Math.min(5, Math.round(Number(body.durationMinutes) || 4)));
       const segmentCount = durationMinutes <= 3 ? 4 : 5;
-      const lang = String(body.language || 'auto');
-      const wantsTamil = lang === 'ta-IN' || /[\u0B80-\u0BFF]/.test(rawTopic);
-      const langInstruction = wantsTamil
-        ? 'Write all headings, spoken_script, and takeaways in warm, natural, everyday spoken Tamil (தமிழ் script, authentic Tamil Nadu educator tone, keeping medical terms clear).'
-        : 'Write in warm, clear, natural spoken English suitable for a wellness audience.';
+      const lang = String(body.language || 'en-IN');
+      const langInstruction =
+        lang === 'ta-IN'
+          ? 'STRICT OUTPUT LANGUAGE: Write ALL headings, spoken_script, and takeaways strictly in warm, natural, everyday spoken Tamil (தமிழ் script, authentic Tamil Nadu educator tone, keeping medical terms clear).'
+          : lang === 'tanglish'
+          ? 'STRICT OUTPUT LANGUAGE: Write ALL headings, spoken_script, and takeaways strictly in warm, natural conversational Tanglish (everyday spoken Tamil written in English/Latin letters mixed naturally with clear English health terms; do NOT use Tamil Unicode script).'
+          : 'STRICT OUTPUT LANGUAGE: Write ALL headings, spoken_script, and takeaways strictly in warm, clear, natural spoken English suitable for a wellness audience, even if the topic was requested in Tamil.';
 
       const { result: response, modelUsed } = await generateWithFallback(
         LECTURE_MODEL_LADDER,
@@ -1154,6 +1165,7 @@ async function createServer() {
             contents: `Lecture topic: "${rawTopic}"\nTarget duration: ${durationMinutes} minutes (${segmentCount} spoken segments of ~45-55 seconds each).\n${langInstruction}`,
             config: {
               systemInstruction: LECTURE_SYSTEM_INSTRUCTION,
+              thinkingConfig: getFastThinkingConfig(model),
               responseMimeType: 'application/json',
               responseSchema: {
                 type: Type.OBJECT,
@@ -1256,11 +1268,13 @@ async function createServer() {
       }
       const hasTamilScript = /[\u0B80-\u0BFF]/.test(cleanText);
       const speechStyle =
-        hasTamilScript || language === 'ta-IN'
+        language === 'ta-IN' || (hasTamilScript && language !== 'en-IN' && language !== 'en-US')
           ? 'Natural, fluent native Tamil speaker from Tamil Nadu speaking warm, clear conversational Tamil with friendly wellness coach cadence and authentic pronunciation'
-          : language === 'en-IN'
-          ? 'Warm, calm, natural Indian English wellness coaching assistant with clear pronunciation and encouraging cadence'
-          : 'Warm, calm, encouraging JARVIS-style wellness coaching assistant with clear, natural pronunciation';
+          : language === 'tanglish'
+          ? 'Natural, fluent Tamil Nadu wellness coach speaking warm, friendly conversational Tanglish (spoken Tamil words written in English letters mixed with natural Indian English) with authentic Tamil pronunciation and encouraging cadence'
+          : language === 'en-US'
+          ? 'Warm, calm, encouraging American English wellness coaching assistant with clear, natural pronunciation'
+          : 'Warm, calm, natural Indian English wellness coaching assistant with clear pronunciation and encouraging cadence';
 
       const response = await getClients().ttsAi.models.generateContent({
         model: 'gemini-3.8-flash-lite-tts',

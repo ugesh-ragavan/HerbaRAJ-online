@@ -110,7 +110,7 @@ export async function loadCoachCloudWorkspace(params: {
     settings = {
       engineMode: 'gemini_live',
       voiceName: 'Zephyr',
-      speechLanguage: 'auto',
+      speechLanguage: 'en-IN',
       avatarStyle: 'minimal_boy',
       speakResponses: true,
       defaultCountryCode: '+91',
@@ -188,9 +188,10 @@ export async function loadCoachCloudWorkspace(params: {
     speechLanguage:
       cData.speechLanguage === 'ta-IN' ||
       cData.speechLanguage === 'en-IN' ||
-      cData.speechLanguage === 'en-US'
+      cData.speechLanguage === 'en-US' ||
+      cData.speechLanguage === 'tanglish'
         ? cData.speechLanguage
-        : 'auto',
+        : 'en-IN',
     avatarStyle:
       cData.avatarStyle === 'handsome_boy' ||
       cData.avatarStyle === 'cute_robot' ||
@@ -561,9 +562,10 @@ export async function updateCoachSettingsCloud(
       speechLanguage:
         settings.speechLanguage === 'ta-IN' ||
         settings.speechLanguage === 'en-IN' ||
-        settings.speechLanguage === 'en-US'
+        settings.speechLanguage === 'en-US' ||
+        settings.speechLanguage === 'tanglish'
           ? settings.speechLanguage
-          : 'auto',
+          : 'en-IN',
       avatarStyle:
         settings.avatarStyle === 'handsome_boy' ||
         settings.avatarStyle === 'cute_robot' ||

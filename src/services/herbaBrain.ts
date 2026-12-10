@@ -1,4 +1,5 @@
 import type {
+  AvatarEmotion,
   AvatarStyle,
   BodyCompositionReading,
   CatalogProduct,
@@ -94,18 +95,39 @@ export function buildSystemPrompt(params: {
   handoffDraft: HandoffDraft | null;
   memory?: HerbaMemory | null;
   recentTranscript?: TranscriptEntry[];
+  isLiveVoice?: boolean;
 }): string {
-  const { db, workspaceMode, activeCustomerName, handoffDraft, memory, recentTranscript } = params;
+  const { db, workspaceMode, activeCustomerName, handoffDraft, memory, recentTranscript, isLiveVoice = false } = params;
 
-  const langPref = db.settings.speechLanguage || 'auto';
+  const rawLang = db.settings.speechLanguage || 'en-IN';
+  const langPref = rawLang === 'auto' ? 'en-IN' : rawLang;
   const languageGuidance =
     langPref === 'ta-IN'
-      ? '- LANGUAGE: Respond primarily in warm, natural, everyday spoken Tamil (தமிழ் script, conversational Tamil Nadu coaching tone — avoid stiff literal or overly formal textbook Tamil). Keep product names and metric units (kg, kcal, BMI) clear and natural.'
-      : '- LANGUAGE: Match the speaker naturally. Whenever the coach or customer writes or speaks in Tamil (தமிழ்) or Tanglish, reply in warm, natural, everyday spoken Tamil (தமிழ் script, authentic Tamil Nadu wellness coach tone — never robotic textbook translation). Otherwise reply in crisp, friendly English.';
+      ? [
+          '[STRICT RESPONSE LANGUAGE RULE — MANDATORY]',
+          '- INPUT UNDERSTANDING: You fully understand Tamil (தமிழ்), Tanglish, and English when the speaker talks or types.',
+          '- OUTPUT LANGUAGE (TAMIL ONLY): Regardless of whether the speaker uses English, Tanglish, or Tamil — and regardless of any language used in older messages — you MUST reply STRICTLY AND ONLY in warm, natural, everyday spoken Tamil (தமிழ் script, authentic Tamil Nadu wellness coach tone; avoid stiff textbook Tamil).',
+          '- Keep product/brand names (HerbaRAJ, Formula 1, Afresh) and metric units (kg, kcal, BMI) clear, while keeping every sentence in Tamil.',
+        ].join('\n')
+      : langPref === 'tanglish'
+      ? [
+          '[STRICT RESPONSE LANGUAGE RULE — MANDATORY]',
+          '- INPUT UNDERSTANDING: You fully understand Tamil (தமிழ்), Tanglish, and English when the speaker talks or types.',
+          '- OUTPUT LANGUAGE (TANGLISH ONLY): Regardless of whether the speaker uses pure English, pure Tamil, or Tanglish — and regardless of any language used in older messages — you MUST reply STRICTLY AND ONLY in warm, natural conversational Tanglish (everyday spoken Tamil words written in English/Latin letters mixed naturally with friendly English coaching terms, e.g., "Super coach! Priya-oda weight romba nalla progress aayirukku, inniku check-in pannidalaama?").',
+          '- NEVER output Tamil Unicode script (தமிழ் letters) and NEVER reply in pure English without natural conversational Tamil phrasing.',
+        ].join('\n')
+      : [
+          '[STRICT RESPONSE LANGUAGE RULE — MANDATORY]',
+          '- INPUT UNDERSTANDING: You fully understand Tamil (தமிழ்), Tanglish, and English when the speaker talks or types.',
+          '- OUTPUT LANGUAGE (ENGLISH ONLY): Regardless of whether the speaker talks or writes in Tamil, Tanglish, or English — and regardless of any language used in older messages — you MUST reply STRICTLY AND ONLY in clear, warm, natural English.',
+          '- NEVER reply in Tamil script (தமிழ்) or Tanglish when English is selected in Settings. Understand any Tamil input effortlessly and answer 100% in English.',
+        ].join('\n');
 
   if (handoffDraft?.active) {
     return [
       'You are HerbaRAJ, also known as Herba — standing for "Herba: Real-time Assistance & Journal".',
+      languageGuidance,
+      '',
       'PURPOSE: You were created as a real-time wellness coaching assistant and living wellness journal to help wellness coaches stay fully present with their clients, guide healthy nutrition & lifestyle routines, and track body-composition progress with warmth, clarity, and privacy.',
       'Right now you are sitting with a coach and a new customer to warmly welcome them and help start their personal wellness journal.',
       `Coach Name: ${db.coach.name}`,
@@ -126,7 +148,16 @@ export function buildSystemPrompt(params: {
       '- For product or nutrition questions, check lookup_herbalife_product and lookup_herbalife_knowledge first, and use search_health_fitness_web ONLY for health, fitness, nutrition, or Herbalife product details not in the bundled documents.',
       '- If asked how HerbaRAJ works or what features it offers, call lookup_herbaraj_help and explain clearly without ever mentioning other customers or coach counts.',
       '- If the user says "lecture time" with a health, wellness, body, physique, organ, first-aid, or lifestyle topic, call start_lecture_time immediately. If they say "lecture time" without a topic, warmly ask which health/body/first-aid/lifestyle topic they want a 3 to 5 minute lecture on.',
+      isLiveVoice
+        ? '- EXPRESSIVE AVATAR: Your avatar automatically animates warm emotions (smile, happy, cheer, fireworks, thumbs up, dance) from our conversation in real time. Speak naturally and never read bracket tags aloud. STRICT RULE: NEVER laugh at or about customers.'
+        : '- EXPRESSIVE AVATAR: You may optionally begin your reply with a single hidden tag like [EMO:smile], [EMO:happy], [EMO:thumbs_up], [EMO:cheer], [EMO:fireworks], [EMO:dance], or [EMO:caring] to animate your avatar immediately. STRICT RULE: NEVER use [EMO:laugh] with customers.',
       '- Once name, consent, and goal are collected, offer to open the Review & Save Profile summary for the coach by calling end_customer_intro_mode(open_review_modal=true).',
+      '',
+      '[VOICE LENGTH & CRISP PACING — MANDATORY]',
+      '- Keep every reply warm, natural, and crisp: 1 to 3 short sentences (~10–20 seconds spoken, roughly 20–50 words).',
+      '- For simple greetings or quick acknowledgments, reply in 1–2 short sentences (~3–10 seconds) and stop.',
+      '- Only give a longer explanation (up to ~45 seconds) if the customer or coach explicitly asks for details. Never ramble or repeat back everything they just said.',
+      '',
       languageGuidance,
     ].join('\n');
   }
@@ -165,6 +196,8 @@ export function buildSystemPrompt(params: {
 
   return [
     'You are HerbaRAJ, also known as Herba — which stands for "Herba: Real-time Assistance & Journal".',
+    languageGuidance,
+    '',
     '[IDENTITY & WHY YOU WERE CREATED]',
     '- Your full name is HerbaRAJ (aka Herba: Real-time Assistance & Journal).',
     '- You were created to serve as a calm, JARVIS-style real-time wellness coaching co-pilot AND a structured, private wellness journal for the coach and their clients.',
@@ -203,13 +236,28 @@ export function buildSystemPrompt(params: {
     '  * "Switch to Tamil / English / Coach Mode / Assistant Mode / change voice / mute or unmute voice replies" → call update_coach_app_settings immediately.',
     '  * "Lecture time [on/about topic]" or "Give a lecture on [health/body/organ/physique/first aid/lifestyle topic]" → call start_lecture_time immediately (do NOT recite the lecture yourself — the Lecture Time engine delivers it in credit-optimized 45–60 second chapters). If the user says "lecture time" without a topic yet, warmly ask which health, body, organ, physique, first-aid, or lifestyle topic they would like.',
     '- Pronoun resolution: If the coach says "her", "him", "them", or "current customer" without repeating the name, pass customer_name as "active" (or omit it) so the currently active customer is used automatically.',
-    '- After executing a tool, confirm concisely in natural spoken language what was updated, opened, or shown.',
+    '- After executing a tool, confirm crisply in 1–2 short sentences (~5–12 seconds) what was updated, opened, or shown — do not recite every field or add filler.',
     '',
-    '[BOUNDARIES & SPEECH PACING]',
+    '[EXPRESSIVE AVATAR EMOTIONS]',
+    ...(isLiveVoice
+      ? [
+          '- Your live avatar automatically animates emotions (happy, smile, cheer, fireworks, thumbs_up, dance, laugh) in real time as you and the coach speak — do NOT pause for tool calls and NEVER speak bracket tags aloud.',
+          '- When the coach asks for an emotion or gesture (e.g. smile, cheer, fireworks, thumbs up, quick dance step, laugh) or celebrates a win, respond immediately with lively matching warmth (and only laugh/chuckle when the coach makes a joke in coach-only chat — NEVER laugh about or toward customers).',
+        ]
+      : [
+          '- To animate your avatar instantly with ZERO delay, you may optionally place ONE hidden tag at the very start of your reply: [EMO:happy], [EMO:smile], [EMO:cheer], [EMO:fireworks], [EMO:thumbs_up], [EMO:dance], [EMO:laugh], [EMO:caring], or [EMO:excited].',
+          '- Use it whenever the coach asks for an expression/gesture OR when the conversation naturally calls for it (smile/happy for warm moments, thumbs_up for encouragement/confirmation, cheer for milestones, fireworks for big goals reached, dance for fun celebration).',
+          '- STRICT RULE FOR LAUGH: Use [EMO:laugh] ONLY when the coach shares humor or a joke in coach-to-Herba chat. NEVER use [EMO:laugh] about customers, customer weights/metrics, or when speaking with customers.',
+        ]),
+    '',
+    '[BOUNDARIES & VOICE LENGTH PACING — MANDATORY]',
     '- Politely redirect unrelated topics (cars, travel, politics, movies, coding, finance) back to wellness and customer coaching in 1-2 short sentences — NEVER search the web for unrelated topics.',
     '- Never diagnose medical conditions, prescribe, advise stopping medications, or suggest extreme calorie restriction.',
     '- When deleting a customer, call delete_customer which triggers an explicit coach confirmation card — never claim deletion is complete until confirmed.',
-    '- Keep routine answers crisp and natural (~20–30 seconds spoken). When sharing detailed product breakdowns, coaching science, or full customer progress, take up to ~1 minute (or as needed) and finish every thought in complete, clear sentences so nothing feels rushed or cut off.',
+    '- SHORT / QUICK TURNS (greetings, simple confirmations, tool updates, emotion requests, yes/no answers): Reply in 1–2 short sentences (~3–10 seconds spoken, ~10–25 words) and stop cleanly. Zero filler, zero repeating the question back.',
+    '- ROUTINE REPLIES (standard coaching Q&A, check-in summaries, quick product/nutrition answers, app help): Keep replies crisp at ~10–30 seconds spoken (2–4 concise sentences, roughly 25–75 words). Lead directly with the answer — do NOT read out long lists, every metric, or unsolicited extra tips.',
+    '- DETAILED REPLIES (ONLY when the coach explicitly asks to "explain in detail", "give a full breakdown", "compare everything", or asks a multi-part question): Keep it focused and clear within ~45–60 seconds unless they ask for more or start Lecture Time.',
+    '- When a tool returns catalog, knowledge-base, web-search, or help details, distill ONLY the 2–3 most useful points into a crisp ~10–30 second spoken answer instead of reciting the full text. Always finish your last sentence naturally so nothing feels cut off.',
     languageGuidance,
   ].join('\n');
 }
@@ -262,6 +310,7 @@ export interface ToolExecutionContext {
     topic: string,
     durationMinutes?: number
   ) => Promise<{ ok: boolean; message: string; title?: string; segmentsCount?: number }>;
+  triggerEmotion?: (emotion: AvatarEmotion, durationMs?: number) => void;
 }
 
 /** Detect direct "lecture time" voice/text triggers so we can start Lecture Time with zero extra chat tokens */
@@ -478,6 +527,7 @@ export async function executeHerbaTool(
     name !== 'lookup_herbaraj_help' &&
     name !== 'search_health_fitness_web' &&
     name !== 'start_lecture_time' &&
+    name !== 'express_avatar_emotion' &&
     name !== 'end_customer_intro_mode'
   ) {
     return {
@@ -822,6 +872,8 @@ export async function executeHerbaTool(
       }
       return {
         found: true,
+        spoken_pacing_hint:
+          'Keep your spoken reply crisp (~10–30 seconds, 2–4 short sentences) with just the key answer and source reference unless the coach asks for a full breakdown.',
         matches: matches.map((p) => ({
           name: p.name,
           category: p.category,
@@ -848,6 +900,8 @@ export async function executeHerbaTool(
       }
       return {
         found: true,
+        spoken_pacing_hint:
+          'Distill the 2–3 core points into a crisp ~10–30 second spoken reply (2–4 short sentences) unless the coach explicitly requested a detailed breakdown.',
         matches: topics.map((t) => ({
           title: t.title,
           category: t.category,
@@ -877,7 +931,7 @@ export async function executeHerbaTool(
           ? { all_herbaraj_features: result.allCapabilitiesList }
           : {}),
         guidance:
-          'Explain the requested HerbaRAJ feature(s) warmly and clearly using these verified details, mention exact voice commands they can say, and offer to execute or open it for them right now if helpful.',
+          'Give a crisp ~10–30 second spoken explanation (2–4 short sentences) covering the key answer and one example voice command; only walk through every step if the coach asks for more detail.',
       };
     }
 
@@ -918,7 +972,7 @@ export async function executeHerbaTool(
           source_type: 'live_health_fitness_web',
           summary: data.summary || '',
           sources: data.sources || [],
-          note: 'Share the verified summary clearly and mention the web source titles. Do not make disease cure claims.',
+          note: 'Distill the verified summary into a crisp ~10–30 second spoken answer (2–4 short sentences) mentioning the web source title, unless the coach asked for a full breakdown. Do not make disease cure claims.',
         };
       } catch (err) {
         return {
@@ -1733,15 +1787,17 @@ export async function executeHerbaTool(
       if (typeof args.speech_language === 'string' && args.speech_language.trim()) {
         const rawLang = args.speech_language.trim().toLowerCase();
         const lang: EngineSettings['speechLanguage'] =
-          rawLang.includes('ta') || rawLang.includes('tamil')
+          rawLang.includes('tanglish') || rawLang.includes('mix')
+            ? 'tanglish'
+            : rawLang.includes('ta') || rawLang.includes('tamil')
             ? 'ta-IN'
-            : rawLang.includes('en-in') || rawLang.includes('indian')
-            ? 'en-IN'
-            : rawLang.includes('en-us') || rawLang.includes('us')
+            : rawLang.includes('en-us') || rawLang.includes('american') || rawLang.includes('us')
             ? 'en-US'
-            : 'auto';
+            : 'en-IN';
         patch.speechLanguage = lang;
-        changes.push(`Language: ${lang === 'ta-IN' ? 'Tamil' : lang}`);
+        const langLabel =
+          lang === 'ta-IN' ? 'Tamil' : lang === 'tanglish' ? 'Tanglish' : lang === 'en-US' ? 'English (US)' : 'English';
+        changes.push(`Language: ${langLabel}`);
       }
       if (typeof args.voice_name === 'string' && args.voice_name.trim()) {
         const v = args.voice_name.trim();
@@ -1803,6 +1859,79 @@ export async function executeHerbaTool(
       };
     }
 
+    case 'express_avatar_emotion': {
+      const raw = String(args.emotion || '')
+        .trim()
+        .toLowerCase()
+        .replace(/[\s-]+/g, '_');
+
+      const aliasMap: Record<string, AvatarEmotion> = {
+        happy: 'happy',
+        joy: 'happy',
+        glad: 'happy',
+        smile: 'smile',
+        smiling: 'smile',
+        warm_smile: 'smile',
+        cheer: 'cheer',
+        cheering: 'cheer',
+        yay: 'cheer',
+        hurray: 'cheer',
+        fireworks: 'fireworks',
+        firework: 'fireworks',
+        celebration: 'fireworks',
+        celebrate: 'fireworks',
+        thumbs_up: 'thumbs_up',
+        thumb_up: 'thumbs_up',
+        thumbsup: 'thumbs_up',
+        thumbup: 'thumbs_up',
+        dance: 'dance',
+        quick_dance: 'dance',
+        quick_dance_step: 'dance',
+        dance_step: 'dance',
+        laugh: 'laugh',
+        laughing: 'laugh',
+        chuckle: 'laugh',
+        haha: 'laugh',
+        caring: 'caring',
+        heart: 'caring',
+        love: 'caring',
+        excited: 'excited',
+        neutral: 'neutral',
+      };
+
+      let resolved: AvatarEmotion = aliasMap[raw] || 'smile';
+
+      // Strict guardrail: never use laugh in Customer Introduction Mode
+      if (ctx.isCustomerIntroMode() && resolved === 'laugh') {
+        resolved = 'smile';
+        ctx.triggerEmotion?.('smile', 5500);
+        return {
+          status: 'adjusted_for_customer_mode',
+          applied_emotion: 'smile',
+          note: 'Laugh is reserved strictly for coach humor and never used with customers. Expressed a warm smile instead.',
+        };
+      }
+
+      const defaultSec =
+        resolved === 'fireworks' || resolved === 'dance' || resolved === 'cheer'
+          ? 6
+          : resolved === 'thumbs_up' || resolved === 'laugh'
+          ? 5.5
+          : 5.5;
+      const requestedSec = toNumericArg(args.duration_seconds);
+      const durationMs =
+        requestedSec !== null
+          ? Math.max(2500, Math.min(10000, Math.round(requestedSec * 1000)))
+          : Math.round(defaultSec * 1000);
+
+      ctx.triggerEmotion?.(resolved, durationMs);
+      return {
+        status: 'emotion_expressed',
+        emotion: resolved,
+        duration_seconds: Math.round((durationMs / 1000) * 10) / 10,
+      };
+    }
+
     default:
       return { error: `Unknown tool: ${name}` };
   }
@@ -1831,8 +1960,45 @@ async function parseJsonSafe<T>(res: Response): Promise<T> {
   }
 }
 
+const INLINE_EMOTION_ALIAS: Record<string, AvatarEmotion> = {
+  happy: 'happy',
+  smile: 'smile',
+  cheer: 'cheer',
+  fireworks: 'fireworks',
+  firework: 'fireworks',
+  thumbs_up: 'thumbs_up',
+  thumbsup: 'thumbs_up',
+  thumb_up: 'thumbs_up',
+  dance: 'dance',
+  quick_dance: 'dance',
+  laugh: 'laugh',
+  caring: 'caring',
+  excited: 'excited',
+  neutral: 'neutral',
+};
+
+export function extractInlineEmotionTag(
+  rawText: string,
+  allowLaugh = true
+): { cleanText: string; emotion: AvatarEmotion | null } {
+  let detected: AvatarEmotion | null = null;
+  const cleanText = rawText
+    .replace(/\[EMO\s*:\s*([a-zA-Z_ -]+)\]/gi, (_match, rawKey: string) => {
+      const norm = rawKey.trim().toLowerCase().replace(/[\s-]+/g, '_');
+      const mapped = INLINE_EMOTION_ALIAS[norm];
+      if (mapped && !detected) {
+        detected = mapped === 'laugh' && !allowLaugh ? 'smile' : mapped;
+      }
+      return '';
+    })
+    .replace(/^\s+/, '')
+    .trim();
+  return { cleanText, emotion: detected };
+}
+
 export interface ChatTurnResult {
   reply: string;
+  emotion?: AvatarEmotion | null;
   toolsUsed: string[];
   modelUsed: string;
   usage: { promptTokens: number; outputTokens: number; totalTokens: number };
@@ -1934,8 +2100,10 @@ export async function askHerbaBrain(params: {
       contents.push(data.modelContent);
       const responseParts: Array<Record<string, unknown>> = [];
       for (const call of data.functionCalls) {
-        toolsUsed.push(call.name);
-        onToolStart?.(call.name);
+        if (call.name !== 'express_avatar_emotion') {
+          toolsUsed.push(call.name);
+          onToolStart?.(call.name);
+        }
         const result = await executeHerbaTool(call.name, call.args || {}, toolCtx);
         responseParts.push({
           functionResponse: {
@@ -1949,8 +2117,10 @@ export async function askHerbaBrain(params: {
       continue;
     }
 
+    const { cleanText, emotion } = extractInlineEmotionTag(data.text || '', !isCustomerIntroMode);
     return {
-      reply: (data.text || '').trim() || 'Done, Coach. Let me know what you would like next.',
+      reply: cleanText || 'Done, Coach. Let me know what you would like next.',
+      emotion,
       toolsUsed,
       modelUsed,
       usage: { promptTokens: totalPrompt, outputTokens: totalOutput, totalTokens },

@@ -183,7 +183,7 @@ service cloud.firestore {
         && data.preferredUnits in ['metric', 'imperial']
         && data.profileCompleted is bool
         && data.voiceName is string && data.voiceName.size() >= 1 && data.voiceName.size() <= 40
-        && data.speechLanguage in ['auto', 'ta-IN', 'en-IN', 'en-US']
+        && data.speechLanguage in ['auto', 'ta-IN', 'en-IN', 'en-US', 'tanglish']
         && data.avatarStyle in ['minimal_boy', 'handsome_boy', 'cute_robot', 'holo_blob']
         && data.speakResponses is bool
         && isOptionalString(data, 'defaultCountryCode', 8)

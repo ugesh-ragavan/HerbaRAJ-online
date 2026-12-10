@@ -78,7 +78,7 @@ export const CoachSignInScreen: React.FC<CoachSignInScreenProps> = ({
   const [coachName, setCoachName] = useState('');
   const [businessName, setBusinessName] = useState('HerbaRAJ Wellness Studio');
   const [phone, setPhone] = useState('');
-  const [preferredLanguage, setPreferredLanguage] = useState('en');
+  const [preferredLanguage, setPreferredLanguage] = useState('en-IN');
   const [preferredUnits, setPreferredUnits] = useState<'metric' | 'imperial'>('metric');
   const [styleNotes, setStyleNotes] = useState('');
   const [seedSampleData, setSeedSampleData] = useState(true);
@@ -365,9 +365,10 @@ export const CoachSignInScreen: React.FC<CoachSignInScreenProps> = ({
                 onChange={(e) => setPreferredLanguage(e.target.value)}
                 className="w-full rounded-xl border border-[#C9D8C7] bg-white px-3 py-2 text-sm text-[#0F2A1D] focus:outline-none focus:border-[#375534]"
               >
-                <option value="en">English + Tamil Auto-Detect</option>
-                <option value="ta">Tamil Primary (தமிழ்)</option>
-                <option value="en-IN">Indian English</option>
+                <option value="en-IN">English (India)</option>
+                <option value="en-US">English (US)</option>
+                <option value="ta">Tamil (தமிழ்)</option>
+                <option value="tanglish">Tanglish (Tamil + English)</option>
               </select>
             </div>
 
@@ -869,7 +870,9 @@ export const CoachSignupOnboarding: React.FC<CoachSignupOnboardingProps> = ({
   );
   const [phone, setPhone] = useState(initialProfile.phone || '');
   const [preferredLanguage, setPreferredLanguage] = useState(
-    initialProfile.preferredLanguage || 'en'
+    initialProfile.preferredLanguage && initialProfile.preferredLanguage !== 'en'
+      ? initialProfile.preferredLanguage
+      : 'en-IN'
   );
   const [preferredUnits, setPreferredUnits] = useState<'metric' | 'imperial'>(
     initialProfile.preferredUnits || 'metric'
@@ -989,9 +992,10 @@ export const CoachSignupOnboarding: React.FC<CoachSignupOnboardingProps> = ({
             onChange={(e) => setPreferredLanguage(e.target.value)}
             className="w-full rounded-xl border border-[#C9D8C7] bg-white px-3 py-2 text-sm text-[#0F2A1D]"
           >
-            <option value="en">English + Tamil Auto-Detect</option>
-            <option value="ta">Tamil Primary (தமிழ்)</option>
-            <option value="en-IN">Indian English</option>
+            <option value="en-IN">English (India)</option>
+            <option value="en-US">English (US)</option>
+            <option value="ta">Tamil (தமிழ்)</option>
+            <option value="tanglish">Tanglish (Tamil + English)</option>
           </select>
         </div>
 

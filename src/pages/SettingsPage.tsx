@@ -51,7 +51,7 @@ interface SettingsPageProps {
   onClearChatHistory: () => void;
   onSwitchAccount: () => void;
   onSignOut: () => void;
-  onPreviewVoice: (voiceName: string, language: 'en-IN' | 'ta-IN') => Promise<void>;
+  onPreviewVoice: (voiceName: string, language: 'en-IN' | 'ta-IN' | 'tanglish') => Promise<void>;
   onRestoreBackup: (db: HerbaDatabase) => void;
   onResetToSampleData: () => void;
 }
@@ -84,7 +84,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   const [confirmClearHistory, setConfirmClearHistory] = useState(false);
   const [savedNotice, setSavedNotice] = useState('');
   const [testing, setTesting] = useState(false);
-  const [previewingLang, setPreviewingLang] = useState<'en-IN' | 'ta-IN' | null>(null);
+  const [previewingLang, setPreviewingLang] = useState<'en-IN' | 'ta-IN' | 'tanglish' | null>(null);
   const [healthResult, setHealthResult] = useState<{ ok: boolean; message: string } | null>(null);
   const [restoreError, setRestoreError] = useState('');
   const [showDocs, setShowDocs] = useState(false);
@@ -114,7 +114,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
     if (notice) showNotice(notice);
   };
 
-  const handlePreview = async (lang: 'en-IN' | 'ta-IN') => {
+  const handlePreview = async (lang: 'en-IN' | 'ta-IN' | 'tanglish') => {
     setPreviewingLang(lang);
     try {
       await onPreviewVoice(engineForm.voiceName, lang);
@@ -225,7 +225,10 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           settings: {
             engineMode: 'gemini_live',
             voiceName: parsed.settings?.voiceName || 'Zephyr',
-            speechLanguage: parsed.settings?.speechLanguage || 'auto',
+            speechLanguage:
+              parsed.settings?.speechLanguage && parsed.settings.speechLanguage !== 'auto'
+                ? parsed.settings.speechLanguage
+                : 'en-IN',
             avatarStyle: parsed.settings?.avatarStyle || 'minimal_boy',
             speakResponses: parsed.settings?.speakResponses ?? true,
           },
@@ -299,25 +302,29 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
 
           <div>
             <label className="block text-xs font-semibold text-[#4A6650] mb-1">
-              Voice & Speech Language
+              Herba Reply Language
             </label>
             <select
-              value={engineForm.speechLanguage || 'auto'}
+              value={
+                engineForm.speechLanguage && engineForm.speechLanguage !== 'auto'
+                  ? engineForm.speechLanguage
+                  : 'en-IN'
+              }
               onChange={(e) =>
                 updateEngineImmediate(
                   { speechLanguage: e.target.value as EngineSettings['speechLanguage'] },
-                  'Speech language updated.'
+                  'Reply language updated — Herba will now respond strictly in this language.'
                 )
               }
               className={inputClass}
             >
-              <option value="auto">Auto (English & Tamil — adapts to speaker)</option>
+              <option value="en-IN">English (India)</option>
+              <option value="en-US">English (US)</option>
               <option value="ta-IN">Tamil (தமிழ் — Conversational Tamil Nadu Coach)</option>
-              <option value="en-IN">English (India — en-IN)</option>
-              <option value="en-US">English (US — en-US)</option>
+              <option value="tanglish">Tanglish (Conversational Tamil + English)</option>
             </select>
             <p className="text-[11px] text-[#4A6650] mt-1 leading-snug">
-              Select Tamil (தமிழ்) to force conversational Tamil replies and Tamil microphone recognition.
+              Herba understands both Tamil and English when you speak or type, and always responds strictly in your selected language above.
             </p>
           </div>
 
@@ -369,6 +376,20 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                   <Volume2 className="w-3.5 h-3.5" />
                 )}
                 தமிழ்
+              </button>
+              <button
+                type="button"
+                disabled={previewingLang !== null}
+                onClick={() => void handlePreview('tanglish')}
+                className="inline-flex items-center gap-1 rounded-xl border border-[#C9D8C7] bg-[#F2F6EE] px-2.5 py-2 text-xs font-bold text-[#0F2A1D] hover:bg-[#E3EED4] disabled:opacity-50 cursor-pointer"
+                title="Hear selected voice in Tanglish"
+              >
+                {previewingLang === 'tanglish' ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Volume2 className="w-3.5 h-3.5" />
+                )}
+                Tanglish
               </button>
             </div>
             <p className="text-[11px] text-[#4A6650] mt-1">

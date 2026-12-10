@@ -24,7 +24,12 @@ export type AvatarStyle = 'minimal_boy' | 'handsome_boy' | 'cute_robot' | 'holo_
 export type AvatarEmotion =
   | 'neutral'
   | 'happy'
+  | 'smile'
+  | 'cheer'
+  | 'fireworks'
+  | 'thumbs_up'
   | 'dance'
+  | 'laugh'
   | 'sarcastic'
   | 'caring'
   | 'excited'
@@ -225,7 +230,7 @@ export interface HandoffDraft {
 export interface EngineSettings {
   engineMode: 'gemini_live';
   voiceName: string;
-  speechLanguage?: 'auto' | 'ta-IN' | 'en-IN' | 'en-US';
+  speechLanguage?: 'auto' | 'ta-IN' | 'en-IN' | 'en-US' | 'tanglish';
   avatarStyle: AvatarStyle;
   speakResponses: boolean;
   defaultCountryCode?: string;

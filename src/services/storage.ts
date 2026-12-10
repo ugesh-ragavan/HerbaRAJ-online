@@ -220,7 +220,7 @@ export function createSeedDatabase(): HerbaDatabase {
     settings: {
       engineMode: 'gemini_live',
       voiceName: 'Zephyr',
-      speechLanguage: 'auto',
+      speechLanguage: 'en-IN',
       avatarStyle: 'minimal_boy',
       speakResponses: true,
       defaultCountryCode: '+91',
@@ -268,7 +268,10 @@ export async function loadDatabase(): Promise<HerbaDatabase> {
         settings: {
           engineMode: 'gemini_live',
           voiceName: record.settings?.voiceName || 'Zephyr',
-          speechLanguage: record.settings?.speechLanguage || 'auto',
+          speechLanguage:
+            record.settings?.speechLanguage && record.settings.speechLanguage !== 'auto'
+              ? record.settings.speechLanguage
+              : 'en-IN',
           avatarStyle: record.settings?.avatarStyle || 'minimal_boy',
           speakResponses: record.settings?.speakResponses ?? true,
           defaultCountryCode: record.settings?.defaultCountryCode || '+91',
@@ -290,7 +293,10 @@ export async function loadDatabase(): Promise<HerbaDatabase> {
           settings: {
             engineMode: 'gemini_live',
             voiceName: parsed.settings?.voiceName || 'Zephyr',
-            speechLanguage: parsed.settings?.speechLanguage || 'auto',
+            speechLanguage:
+              parsed.settings?.speechLanguage && parsed.settings.speechLanguage !== 'auto'
+                ? parsed.settings.speechLanguage
+                : 'en-IN',
             avatarStyle: parsed.settings?.avatarStyle || 'minimal_boy',
             speakResponses: parsed.settings?.speakResponses ?? true,
             defaultCountryCode: parsed.settings?.defaultCountryCode || '+91',
