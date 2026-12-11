@@ -53,6 +53,7 @@ interface SettingsPageProps {
   userAccess: UserAccessRecord | null;
   isAdminUser: boolean;
   currentUserUid: string;
+  focusAdminUsersNonce?: number;
   onApplyActivationKey: (keyCode: string) => Promise<{ role: UserRole; code: string }>;
   onUpdateCoach: (coach: CoachProfile) => void;
   onUpdateSettings: (settings: EngineSettings) => void;
@@ -76,6 +77,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   userAccess,
   isAdminUser,
   currentUserUid,
+  focusAdminUsersNonce = 0,
   onApplyActivationKey,
   onUpdateCoach,
   onUpdateSettings,
@@ -961,8 +963,13 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
         </div>
       </section>
 
-      {/* Admin Access Control (Keys & Users) */}
-      {isAdminUser && <AdminAccessManagerCard currentAdminUid={currentUserUid} />}
+      {/* Admin Access Control (Users & Keys) */}
+      {isAdminUser && (
+        <AdminAccessManagerCard
+          currentAdminUid={currentUserUid}
+          focusUsersNonce={focusAdminUsersNonce}
+        />
+      )}
 
       {/* Compact Documentation Sub-page Link */}
       <div className="flex items-center justify-center pt-1 pb-2">

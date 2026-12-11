@@ -191,10 +191,10 @@ export const AccountSuspendedScreen: React.FC<AccountSuspendedScreenProps> = ({
         </div>
 
         <div className="space-y-1.5">
-          <h1 className="text-xl font-extrabold text-[#0F2A1D]">Account Access Suspended</h1>
+          <h1 className="text-xl font-extrabold text-[#0F2A1D]">Account Access Disabled</h1>
           <p className="text-xs text-[#4A6650] leading-relaxed">
-            Access for <strong className="text-[#0F2A1D]">{userEmail}</strong> has been paused by
-            an administrator. Please contact your HerbaRAJ studio admin to restore access.
+            Access for <strong className="text-[#0F2A1D]">{userEmail}</strong> has been disabled by
+            an administrator. Please contact your HerbaRAJ studio admin to re-enable your account.
           </p>
         </div>
 

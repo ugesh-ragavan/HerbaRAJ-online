@@ -42,6 +42,8 @@ export interface UserAccessRecord {
   activatedAtIso: string | null;
   createdAtIso: string | null;
   updatedAtIso: string | null;
+  businessName?: string;
+  isLegacyOnly?: boolean;
 }
 
 export interface KeyValidationResult {
@@ -71,6 +73,7 @@ export const BUILTIN_ACTIVATION_KEYS: Record<
 
 const ACTIVATION_KEYS_COL = 'activationKeys';
 const USER_ACCESS_COL = 'userAccess';
+const COACHES_COL = 'coaches';
 const KEY_FORMAT_RE = /^[A-Z0-9]{6}$/;
 
 function tsToIso(val: unknown): string | null {
@@ -231,6 +234,10 @@ export async function ensureUserAccessRecordCloud(params: {
 
     if (snap.exists()) {
       const data = snap.data() as Record<string, unknown>;
+      // Never modify or reactivate an account disabled by an administrator
+      if (data.status === 'suspended' && !isAdminEmail(cleanEmail)) {
+        return;
+      }
       // If a legacy coach was previously recorded as pending, promote them cleanly to active (LEGACY)
       if (data.status === 'pending' && !isAdminEmail(cleanEmail)) {
         const legacy = await hasExistingCoachWorkspace(uid);
@@ -558,43 +565,142 @@ export function subscribeAllActivationKeys(
   );
 }
 
-/** Admin-only real-time listener for all registered userAccess records (bounded to 200 docs). */
+/**
+ * Admin-only real-time listener for ALL HerbaRAJ users:
+ * merges /userAccess records with any pre-existing /coaches workspaces so no user is ever hidden.
+ */
 export function subscribeAllUserAccess(
   onUpdate: (users: UserAccessRecord[]) => void,
   onError?: (err: unknown) => void
 ): () => void {
-  const q = query(collection(firestoreDb, USER_ACCESS_COL), limit(200));
-  return onSnapshot(
-    q,
+  const accessMap = new Map<string, UserAccessRecord>();
+  const coachMap = new Map<
+    string,
+    {
+      uid: string;
+      email: string;
+      displayName: string;
+      businessName: string;
+      createdAtIso: string | null;
+      updatedAtIso: string | null;
+    }
+  >();
+  let accessLoaded = false;
+  let coachesLoaded = false;
+
+  const emitMerged = () => {
+    if (!accessLoaded && !coachesLoaded) return;
+    const merged = new Map<string, UserAccessRecord>();
+
+    for (const [uid, rec] of accessMap.entries()) {
+      const coach = coachMap.get(uid);
+      merged.set(uid, {
+        ...rec,
+        displayName:
+          rec.displayName && rec.displayName !== 'Coach'
+            ? rec.displayName
+            : coach?.displayName || rec.displayName || 'Coach',
+        email: rec.email || coach?.email || '',
+        businessName: coach?.businessName || undefined,
+        isLegacyOnly: false,
+      });
+    }
+
+    for (const [uid, coach] of coachMap.entries()) {
+      if (merged.has(uid)) continue;
+      const isBoot = isAdminEmail(coach.email);
+      merged.set(uid, {
+        uid,
+        email: coach.email,
+        displayName: coach.displayName || coach.email.split('@')[0] || 'Coach',
+        role: isBoot ? 'admin' : 'coach',
+        status: 'active',
+        activationKey: isBoot ? 'BOOTSTRAP' : 'LEGACY',
+        activatedAtIso: coach.createdAtIso,
+        createdAtIso: coach.createdAtIso,
+        updatedAtIso: coach.updatedAtIso,
+        businessName: coach.businessName || undefined,
+        isLegacyOnly: true,
+      });
+    }
+
+    const list = Array.from(merged.values());
+    list.sort((a, b) => {
+      if (a.role !== b.role) return a.role === 'admin' ? -1 : 1;
+      const order = { active: 0, pending: 1, suspended: 2 };
+      if (order[a.status] !== order[b.status]) return order[a.status] - order[b.status];
+      return a.displayName.localeCompare(b.displayName);
+    });
+    onUpdate(list);
+  };
+
+  const accessQuery = query(collection(firestoreDb, USER_ACCESS_COL), limit(500));
+  const unsubAccess = onSnapshot(
+    accessQuery,
     (snap) => {
-      const list: UserAccessRecord[] = snap.docs.map((docSnap) => {
+      accessMap.clear();
+      for (const docSnap of snap.docs) {
         const d = docSnap.data() as Record<string, unknown>;
-        return {
-          uid: String(d.uid || docSnap.id),
-          email: String(d.email || ''),
+        const uid = String(d.uid || docSnap.id);
+        const email = String(d.email || '');
+        const isBoot = isAdminEmail(email);
+        accessMap.set(uid, {
+          uid,
+          email,
           displayName: String(d.displayName || 'Coach'),
-          role: d.role === 'admin' ? 'admin' : 'coach',
-          status:
-            d.status === 'active' || d.status === 'suspended' ? d.status : 'pending',
+          role: isBoot || d.role === 'admin' ? 'admin' : 'coach',
+          status: isBoot
+            ? 'active'
+            : d.status === 'active' || d.status === 'suspended'
+            ? d.status
+            : 'pending',
           activationKey: typeof d.activationKey === 'string' ? d.activationKey : null,
           activatedAtIso: tsToIso(d.activatedAt),
           createdAtIso: tsToIso(d.createdAt),
           updatedAtIso: tsToIso(d.updatedAt),
-        };
-      });
-      list.sort((a, b) => {
-        if (a.role !== b.role) return a.role === 'admin' ? -1 : 1;
-        const order = { active: 0, pending: 1, suspended: 2 };
-        if (order[a.status] !== order[b.status]) return order[a.status] - order[b.status];
-        return a.displayName.localeCompare(b.displayName);
-      });
-      onUpdate(list);
+        });
+      }
+      accessLoaded = true;
+      emitMerged();
     },
     (err) => {
       console.error('[HerbaRAJ subscribeAllUserAccess]', err);
       onError?.(err);
     }
   );
+
+  const coachesQuery = query(collection(firestoreDb, COACHES_COL), limit(500));
+  const unsubCoaches = onSnapshot(
+    coachesQuery,
+    (snap) => {
+      coachMap.clear();
+      for (const docSnap of snap.docs) {
+        const d = docSnap.data() as Record<string, unknown>;
+        const uid = String(d.ownerId || docSnap.id);
+        coachMap.set(uid, {
+          uid,
+          email: String(d.email || ''),
+          displayName: String(d.name || 'Coach'),
+          businessName: String(d.businessName || ''),
+          createdAtIso: tsToIso(d.createdAt),
+          updatedAtIso: tsToIso(d.updatedAt),
+        });
+      }
+      coachesLoaded = true;
+      emitMerged();
+    },
+    (err) => {
+      // Non-fatal fallback: still render /userAccess directory even if /coaches list isn't readable yet
+      console.warn('[HerbaRAJ subscribeAllUserAccess coaches merge]', err);
+      coachesLoaded = true;
+      emitMerged();
+    }
+  );
+
+  return () => {
+    unsubAccess();
+    unsubCoaches();
+  };
 }
 
 /** Admin-only: create a new 6-character activation key. */
@@ -676,19 +782,67 @@ export async function deleteActivationKeyCloud(code: string): Promise<void> {
   }
 }
 
-/** Admin-only: change a user's role (coach <-> admin) or status (active <-> suspended). */
+/**
+ * Admin-only: enable/disable access or change role for any registered or legacy user.
+ * Automatically creates /userAccess/{uid} for pre-existing legacy coaches when needed,
+ * and grants direct admin approval when enabling pending users.
+ */
 export async function updateUserAccessAdminCloud(
-  targetUid: string,
+  targetUser: UserAccessRecord,
   patch: Partial<Pick<UserAccessRecord, 'role' | 'status'>>
 ): Promise<void> {
+  const targetUid = targetUser.uid;
   const ref = doc(firestoreDb, USER_ACCESS_COL, targetUid);
-  const payload: Record<string, unknown> = {
-    updatedAt: serverTimestamp(),
-  };
-  if (patch.role !== undefined) payload.role = patch.role === 'admin' ? 'admin' : 'coach';
-  if (patch.status !== undefined) payload.status = patch.status;
+
+  let snap;
+  try {
+    snap = await getDocFromServer(ref);
+  } catch {
+    snap = await getDoc(ref);
+  }
 
   try {
+    if (!snap.exists()) {
+      const nextRole: UserRole =
+        patch.role !== undefined ? (patch.role === 'admin' ? 'admin' : 'coach') : targetUser.role;
+      const nextStatus: 'active' | 'suspended' =
+        patch.status === 'suspended' ? 'suspended' : 'active';
+      const cleanEmail = clampStr(targetUser.email, 200);
+      const cleanName = clampStr(
+        targetUser.displayName || cleanEmail.split('@')[0] || 'Coach',
+        120
+      );
+
+      await setDoc(ref, {
+        uid: targetUid,
+        email: cleanEmail,
+        displayName: cleanName,
+        role: nextRole,
+        status: nextStatus,
+        activationKey: nextStatus === 'active' ? 'LEGACY' : 'ADMIN',
+        activatedAt: nextStatus === 'active' ? serverTimestamp() : null,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      return;
+    }
+
+    const existingData = snap.data() as Record<string, unknown>;
+    const payload: Record<string, unknown> = {
+      updatedAt: serverTimestamp(),
+    };
+    if (patch.role !== undefined) {
+      payload.role = patch.role === 'admin' ? 'admin' : 'coach';
+    }
+    if (patch.status !== undefined) {
+      payload.status = patch.status;
+      // When enabling a pending/unkeyed user directly from Admin panel, mark activated by ADMIN
+      if (patch.status === 'active' && !existingData.activationKey) {
+        payload.activationKey = 'ADMIN';
+        payload.activatedAt = serverTimestamp();
+      }
+    }
+
     await updateDoc(ref, payload);
   } catch (err) {
     handleFirestoreError(err, OperationType.UPDATE, `${USER_ACCESS_COL}/${targetUid}`);

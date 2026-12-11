@@ -460,6 +460,18 @@ service cloud.firestore {
             && incoming().activationKey == 'LEGACY'
             && incoming().activatedAt == request.time
           ) ||
+          // Action: Admin creates access record for an existing legacy coach in /coaches/{uid}
+          (
+            isAdmin()
+            && exists(/databases/$(database)/documents/coaches/$(uid))
+            && incoming().email.lower() != 'test@test.com'
+            && incoming().status in ['active', 'suspended']
+            && incoming().activationKey in ['LEGACY', 'ADMIN']
+            && (
+              (incoming().status == 'active' && incoming().activatedAt == request.time) ||
+              (incoming().status == 'suspended' && incoming().activatedAt == null)
+            )
+          ) ||
           // Action: Pending record for unactivated account awaiting activation key
           (
             request.auth.uid == uid
@@ -476,11 +488,19 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && (
-          // Action: Admin suspends, reactivates, or promotes/demotes a non-bootstrap user
+          // Action: Admin enables, disables, or promotes/demotes a non-bootstrap user
           (
             isAdmin()
             && existing().email.lower() != 'test@test.com'
-            && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'status', 'updatedAt'])
+            && (
+              incoming().diff(existing()).affectedKeys().hasOnly(['role', 'status', 'updatedAt']) ||
+              (
+                incoming().status == 'active'
+                && incoming().activationKey == 'ADMIN'
+                && incoming().activatedAt == request.time
+                && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'status', 'activationKey', 'activatedAt', 'updatedAt'])
+              )
+            )
           ) ||
           // Action: Existing pre-activation coach transitioning from pending -> active (only if /coaches/{uid} already exists)
           (
@@ -515,10 +535,10 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // 1. Coach Workspace Root Document (Strictly Owner-Only PII + Activated + Live/Admin Gate)
+    // 1. Coach Workspace Root Document (Owner-Only writes; Owner + Admin directory read)
     match /coaches/{coachId} {
-      allow get: if isVerifiedOwner(coachId) && isValidId(coachId);
-      allow list: if false;
+      allow get: if isValidId(coachId) && (isVerifiedOwner(coachId) || isAdmin());
+      allow list: if isAdmin();
       allow create: if isVerifiedOwner(coachId)
         && isValidId(coachId)
         && isValidCoachWorkspace(incoming(), coachId)

@@ -570,7 +570,7 @@
         "activationKey": {
           "type": "string",
           "maxLength": 20,
-          "description": "6-character key used to activate (or BOOTSTRAP for legacy admin, null if pending)."
+          "description": "6-character key used to activate (or BOOTSTRAP / LEGACY / ADMIN, null if pending)."
         },
         "activatedAt": {
           "type": "string",
@@ -603,7 +603,7 @@
     },
     "/coaches/{coachId}": {
       "schema": { "$ref": "#/entities/CoachWorkspace" },
-      "description": "Primary private coach workspace profile, voice/language preferences, and sign-up status."
+      "description": "Primary private coach workspace profile, voice/language preferences, and sign-up status (owner-writable; readable by owner and admins for full user directory management)."
     },
     "/coaches/{coachId}/memory/{memoryId}": {
       "schema": { "$ref": "#/entities/HerbaMemory" },

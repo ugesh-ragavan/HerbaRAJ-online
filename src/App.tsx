@@ -6,6 +6,7 @@ import {
   Clock,
   Sparkles,
   Settings,
+  Shield,
   Lock,
   LogOut,
 } from 'lucide-react';
@@ -268,6 +269,7 @@ export default function App() {
   const dbRef = useRef<HerbaDatabase | null>(null);
 
   const [activePage, setActivePage] = useState<NavPage>('home');
+  const [adminUsersFocusNonce, setAdminUsersFocusNonce] = useState(0);
   const [customerSubTab, setCustomerSubTab] = useState<CustomerSubTab>('directory');
   const [workspaceMode, setWorkspaceMode] = useState<'Assistant Mode' | 'Coach Mode'>('Assistant Mode');
   const [activeCustomerId, setActiveCustomerId] = useState<string>('');
@@ -2901,6 +2903,19 @@ export default function App() {
               <LogOut className="w-3.5 h-3.5" />
             </button>
           </div>
+          {isAdminUser && !isIntroLocked && (
+            <button
+              type="button"
+              onClick={() => {
+                setActivePage('settings');
+                setAdminUsersFocusNonce((n) => n + 1);
+              }}
+              className="w-full flex items-center justify-center gap-2 rounded-xl border border-[#AEC3B0]/30 bg-[#1B3A29]/80 px-3 py-2 text-xs font-bold text-[#E3EED4] hover:bg-[#274D37] transition-colors cursor-pointer"
+            >
+              <Shield className="w-3.5 h-3.5 text-[#E3EED4]" />
+              <span>Manage Users</span>
+            </button>
+          )}
           {isAdminUser && (
             <AdminLiveToggleButton
               isLive={siteLive}
@@ -3145,6 +3160,7 @@ export default function App() {
             userAccess={scopedUserAccess}
             isAdminUser={isAdminUser}
             currentUserUid={authUser.uid}
+            focusAdminUsersNonce={adminUsersFocusNonce}
             onApplyActivationKey={handleApplyActivationKey}
             onUpdateCoach={(coach: CoachProfile) => {
               const nextCoach = { ...coach, profileCompleted: true };

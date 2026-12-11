@@ -164,12 +164,14 @@ export const AccountAccessSettingsCard: React.FC<AccountAccessSettingsCardProps>
 
 interface AdminAccessManagerCardProps {
   currentAdminUid: string;
+  focusUsersNonce?: number;
 }
 
 export const AdminAccessManagerCard: React.FC<AdminAccessManagerCardProps> = ({
   currentAdminUid,
+  focusUsersNonce = 0,
 }) => {
-  const [tab, setTab] = useState<'keys' | 'users'>('keys');
+  const [tab, setTab] = useState<'users' | 'keys'>('users');
   const [keys, setKeys] = useState<ActivationKeyRecord[]>([]);
   const [users, setUsers] = useState<UserAccessRecord[]>([]);
   const [loadingKeys, setLoadingKeys] = useState(true);
@@ -197,8 +199,20 @@ export const AdminAccessManagerCard: React.FC<AdminAccessManagerCardProps> = ({
   const flashSuccess = (msg: string) => {
     setBannerError(null);
     setBannerSuccess(msg);
-    window.setTimeout(() => setBannerSuccess(null), 3000);
+    window.setTimeout(() => setBannerSuccess(null), 3500);
   };
+
+  useEffect(() => {
+    if (focusUsersNonce > 0) {
+      setTab('users');
+      window.requestAnimationFrame(() => {
+        document.getElementById('admin-access-control')?.scrollIntoView({
+          behavior: 'smooth',
+          block: 'start',
+        });
+      });
+    }
+  }, [focusUsersNonce]);
 
   useEffect(() => {
     void seedDefaultActivationKeysIfMissing(currentAdminUid);
@@ -304,19 +318,21 @@ export const AdminAccessManagerCard: React.FC<AdminAccessManagerCardProps> = ({
     }
   };
 
-  const handleToggleUserSuspend = async (user: UserAccessRecord) => {
+  const handleSetUserStatus = async (
+    user: UserAccessRecord,
+    nextStatus: 'active' | 'suspended'
+  ) => {
     setBusyUserUid(user.uid);
     setBannerError(null);
-    const nextStatus = user.status === 'suspended' ? 'active' : 'suspended';
     try {
-      await updateUserAccessAdminCloud(user.uid, { status: nextStatus });
+      await updateUserAccessAdminCloud(user, { status: nextStatus });
       flashSuccess(
         nextStatus === 'suspended'
-          ? `Suspended ${user.displayName} (${user.email}).`
-          : `Reactivated ${user.displayName} (${user.email}).`
+          ? `Disabled access for ${user.displayName} (${user.email}).`
+          : `Enabled access for ${user.displayName} (${user.email}).`
       );
     } catch (err) {
-      setBannerError(err instanceof Error ? err.message : 'Could not update user status.');
+      setBannerError(err instanceof Error ? err.message : 'Could not update user access.');
     } finally {
       setBusyUserUid(null);
     }
@@ -327,7 +343,7 @@ export const AdminAccessManagerCard: React.FC<AdminAccessManagerCardProps> = ({
     setBannerError(null);
     const nextRole: UserRole = user.role === 'admin' ? 'coach' : 'admin';
     try {
-      await updateUserAccessAdminCloud(user.uid, { role: nextRole });
+      await updateUserAccessAdminCloud(user, { role: nextRole });
       flashSuccess(
         `${user.displayName} is now ${nextRole === 'admin' ? 'an Admin' : 'a Coach'}.`
       );
@@ -338,6 +354,18 @@ export const AdminAccessManagerCard: React.FC<AdminAccessManagerCardProps> = ({
     }
   };
 
+  const userCounts = useMemo(() => {
+    let active = 0;
+    let suspended = 0;
+    let pending = 0;
+    for (const u of users) {
+      if (u.status === 'active') active += 1;
+      else if (u.status === 'suspended') suspended += 1;
+      else pending += 1;
+    }
+    return { total: users.length, active, suspended, pending };
+  }, [users]);
+
   const filteredUsers = useMemo(() => {
     const q = userSearch.trim().toLowerCase();
     return users.filter((u) => {
@@ -346,13 +374,17 @@ export const AdminAccessManagerCard: React.FC<AdminAccessManagerCardProps> = ({
       return (
         u.displayName.toLowerCase().includes(q) ||
         u.email.toLowerCase().includes(q) ||
+        (u.businessName || '').toLowerCase().includes(q) ||
         (u.activationKey || '').toLowerCase().includes(q)
       );
     });
   }, [users, userSearch, statusFilter]);
 
   return (
-    <section className="rounded-2xl bg-white border-2 border-[#375534]/35 p-5 space-y-4 shadow-xs">
+    <section
+      id="admin-access-control"
+      className="rounded-2xl bg-white border-2 border-[#375534]/35 p-5 space-y-4 shadow-xs"
+    >
       {/* Header + Sub-Tab Switcher */}
       <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#E3EED4]">
         <div className="flex items-center gap-2.5">
@@ -362,12 +394,24 @@ export const AdminAccessManagerCard: React.FC<AdminAccessManagerCardProps> = ({
           <div>
             <h2 className="text-base font-extrabold text-[#0F2A1D]">Admin Access Control</h2>
             <p className="text-xs text-[#4A6650]">
-              Manage 6-character activation keys, coach permissions, roles, and suspensions in real time.
+              View all HerbaRAJ users, enable or disable access instantly, manage roles, and control activation keys.
             </p>
           </div>
         </div>
 
         <div className="inline-flex rounded-xl bg-[#F2F6EE] border border-[#C9D8C7] p-1">
+          <button
+            type="button"
+            onClick={() => setTab('users')}
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition-colors cursor-pointer ${
+              tab === 'users'
+                ? 'bg-[#375534] text-[#F5F9EF] shadow-xs'
+                : 'text-[#4A6650] hover:text-[#0F2A1D]'
+            }`}
+          >
+            <Users className="w-3.5 h-3.5" />
+            All Users ({users.length})
+          </button>
           <button
             type="button"
             onClick={() => setTab('keys')}
@@ -379,18 +423,6 @@ export const AdminAccessManagerCard: React.FC<AdminAccessManagerCardProps> = ({
           >
             <KeyRound className="w-3.5 h-3.5" />
             Activation Keys ({keys.length})
-          </button>
-          <button
-            type="button"
-            onClick={() => setTab('users')}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition-colors cursor-pointer ${
-              tab === 'users'
-                ? 'bg-[#375534] text-[#F5F9EF] shadow-xs'
-                : 'text-[#4A6650] hover:text-[#0F2A1D]'
-            }`}
-          >
-            <Users className="w-3.5 h-3.5" />
-            Users ({users.length})
           </button>
         </div>
       </div>
@@ -630,9 +662,45 @@ export const AdminAccessManagerCard: React.FC<AdminAccessManagerCardProps> = ({
         </div>
       )}
 
-      {/* TAB 2: REGISTERED USERS */}
+      {/* TAB 2: ALL REGISTERED & LEGACY USERS */}
       {tab === 'users' && (
         <div className="space-y-3">
+          {/* Quick Summary Strip */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            <div className="rounded-xl bg-[#F2F6EE] border border-[#C9D8C7] px-3 py-2">
+              <div className="text-[10px] font-bold uppercase tracking-wider text-[#4A6650]">
+                Total Users
+              </div>
+              <div className="text-base font-extrabold text-[#0F2A1D] tabular-nums">
+                {userCounts.total}
+              </div>
+            </div>
+            <div className="rounded-xl bg-emerald-50/70 border border-emerald-200 px-3 py-2">
+              <div className="text-[10px] font-bold uppercase tracking-wider text-emerald-800">
+                Enabled
+              </div>
+              <div className="text-base font-extrabold text-emerald-900 tabular-nums">
+                {userCounts.active}
+              </div>
+            </div>
+            <div className="rounded-xl bg-red-50/70 border border-red-200 px-3 py-2">
+              <div className="text-[10px] font-bold uppercase tracking-wider text-red-700">
+                Disabled
+              </div>
+              <div className="text-base font-extrabold text-red-800 tabular-nums">
+                {userCounts.suspended}
+              </div>
+            </div>
+            <div className="rounded-xl bg-amber-50/80 border border-amber-200 px-3 py-2">
+              <div className="text-[10px] font-bold uppercase tracking-wider text-amber-800">
+                Pending
+              </div>
+              <div className="text-base font-extrabold text-amber-900 tabular-nums">
+                {userCounts.pending}
+              </div>
+            </div>
+          </div>
+
           <div className="flex flex-wrap items-center gap-2">
             <div className="relative flex-1 min-w-[180px]">
               <Search className="w-3.5 h-3.5 text-[#4A6650] absolute left-3 top-1/2 -translate-y-1/2" />
@@ -640,24 +708,31 @@ export const AdminAccessManagerCard: React.FC<AdminAccessManagerCardProps> = ({
                 type="text"
                 value={userSearch}
                 onChange={(e) => setUserSearch(e.target.value)}
-                placeholder="Search by name, email, or key..."
+                placeholder="Search by name, email, business, or key..."
                 className="w-full rounded-xl border border-[#C9D8C7] bg-[#F2F6EE]/60 pl-8 pr-3 py-2 text-xs text-[#0F2A1D] focus:outline-none focus:border-[#375534]"
               />
             </div>
 
-            <div className="inline-flex rounded-xl bg-[#F2F6EE] border border-[#C9D8C7] p-0.5">
-              {(['all', 'active', 'pending', 'suspended'] as const).map((st) => (
+            <div className="inline-flex flex-wrap rounded-xl bg-[#F2F6EE] border border-[#C9D8C7] p-0.5">
+              {(
+                [
+                  { id: 'all', label: `All (${userCounts.total})` },
+                  { id: 'active', label: `Enabled (${userCounts.active})` },
+                  { id: 'suspended', label: `Disabled (${userCounts.suspended})` },
+                  { id: 'pending', label: `Pending (${userCounts.pending})` },
+                ] as const
+              ).map((item) => (
                 <button
-                  key={st}
+                  key={item.id}
                   type="button"
-                  onClick={() => setStatusFilter(st)}
-                  className={`rounded-lg px-2.5 py-1.5 text-[11px] font-bold capitalize transition-colors cursor-pointer ${
-                    statusFilter === st
+                  onClick={() => setStatusFilter(item.id)}
+                  className={`rounded-lg px-2.5 py-1.5 text-[11px] font-bold transition-colors cursor-pointer ${
+                    statusFilter === item.id
                       ? 'bg-[#375534] text-[#F5F9EF]'
                       : 'text-[#4A6650] hover:text-[#0F2A1D]'
                   }`}
                 >
-                  {st}
+                  {item.label}
                 </button>
               ))}
             </div>
@@ -666,34 +741,49 @@ export const AdminAccessManagerCard: React.FC<AdminAccessManagerCardProps> = ({
           {loadingUsers ? (
             <div className="flex items-center justify-center gap-2 py-6 text-xs text-[#4A6650]">
               <Loader2 className="w-4 h-4 animate-spin" />
-              Loading registered users...
+              Loading all users...
             </div>
           ) : filteredUsers.length === 0 ? (
             <div className="text-xs text-[#4A6650] text-center py-6">
               No users match the current filter.
             </div>
           ) : (
-            <div className="space-y-2 max-h-[380px] overflow-y-auto pr-1">
+            <div className="space-y-2 max-h-[440px] overflow-y-auto pr-1">
               {filteredUsers.map((u) => {
                 const isSelf = u.uid === currentAdminUid;
                 const isProtectedBootstrap = isAdminEmail(u.email);
                 const locked = isSelf || isProtectedBootstrap;
                 const isBusy = busyUserUid === u.uid;
+                const isEnabled = u.status === 'active';
+                const isDisabled = u.status === 'suspended';
+                const isPending = u.status === 'pending';
+                const dateLabel = u.activatedAtIso
+                  ? `Active since ${new Date(u.activatedAtIso).toLocaleDateString()}`
+                  : u.createdAtIso
+                  ? `Joined ${new Date(u.createdAtIso).toLocaleDateString()}`
+                  : null;
 
                 return (
                   <div
                     key={u.uid}
-                    className={`rounded-xl border p-3 flex flex-wrap items-center justify-between gap-3 ${
-                      u.status === 'suspended'
-                        ? 'bg-red-50/60 border-red-200'
+                    className={`rounded-xl border p-3 flex flex-wrap items-center justify-between gap-3 transition-colors ${
+                      isDisabled
+                        ? 'bg-red-50/55 border-red-200'
+                        : isPending
+                        ? 'bg-amber-50/40 border-amber-200'
                         : 'bg-white border-[#C9D8C7]'
                     }`}
                   >
-                    <div className="min-w-0 space-y-0.5">
+                    <div className="min-w-0 space-y-0.5 flex-1">
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="text-xs font-extrabold text-[#0F2A1D] truncate max-w-[180px]">
+                        <span className="text-xs font-extrabold text-[#0F2A1D] truncate max-w-[190px]">
                           {u.displayName || 'Coach'}
                         </span>
+                        {u.businessName && (
+                          <span className="text-[11px] font-medium text-[#4A6650] truncate max-w-[150px]">
+                            · {u.businessName}
+                          </span>
+                        )}
                         {isSelf && (
                           <span className="rounded bg-[#E3EED4] px-1.5 py-0.5 text-[10px] font-bold text-[#375534]">
                             You
@@ -710,31 +800,33 @@ export const AdminAccessManagerCard: React.FC<AdminAccessManagerCardProps> = ({
                         </span>
                         <span
                           className={`rounded-md px-1.5 py-0.5 text-[10px] font-bold ${
-                            u.status === 'active'
+                            isEnabled
                               ? 'bg-emerald-100 text-emerald-800'
-                              : u.status === 'suspended'
+                              : isDisabled
                               ? 'bg-red-100 text-red-800'
                               : 'bg-amber-100 text-amber-900'
                           }`}
                         >
-                          {u.status === 'active'
-                            ? 'Active'
-                            : u.status === 'suspended'
-                            ? 'Suspended'
-                            : 'Pending Key'}
+                          {isEnabled ? 'Enabled' : isDisabled ? 'Disabled' : 'Pending Key'}
                         </span>
                       </div>
 
-                      <div className="text-[11px] text-[#4A6650] flex flex-wrap items-center gap-2">
-                        <span className="truncate max-w-[220px]">{u.email}</span>
+                      <div className="text-[11px] text-[#4A6650] flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                        <span className="truncate max-w-[230px]">{u.email || 'No email'}</span>
                         <span>·</span>
                         <span className="font-mono font-semibold text-[#0F2A1D]">
                           Key: {u.activationKey || 'None'}
                         </span>
+                        {dateLabel && (
+                          <>
+                            <span>·</span>
+                            <span className="tabular-nums">{dateLabel}</span>
+                          </>
+                        )}
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-1.5 shrink-0">
+                    <div className="flex flex-wrap items-center gap-1.5 shrink-0">
                       {locked ? (
                         <span className="text-[10px] font-semibold text-[#4A6650] px-2">
                           {isProtectedBootstrap ? 'Primary Admin' : 'Current Session'}
@@ -758,28 +850,60 @@ export const AdminAccessManagerCard: React.FC<AdminAccessManagerCardProps> = ({
                             {u.role === 'admin' ? 'Make Coach' : 'Make Admin'}
                           </button>
 
-                          <button
-                            type="button"
-                            disabled={isBusy}
-                            onClick={() => void handleToggleUserSuspend(u)}
-                            className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[11px] font-bold border transition-colors cursor-pointer disabled:opacity-50 ${
-                              u.status === 'suspended'
-                                ? 'bg-emerald-600 border-emerald-600 text-white hover:bg-emerald-700'
-                                : 'bg-red-50 border-red-200 text-red-700 hover:bg-red-100'
-                            }`}
-                          >
-                            {u.status === 'suspended' ? (
-                              <>
+                          {/* Clear Enable / Disable Access controls for every user state */}
+                          {isPending ? (
+                            <>
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => void handleSetUserStatus(u, 'active')}
+                                className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 border border-emerald-600 px-2.5 py-1.5 text-[11px] font-bold text-white hover:bg-emerald-700 disabled:opacity-50 cursor-pointer"
+                                title="Approve and enable HerbaRAJ access immediately"
+                              >
                                 <UserCheck className="w-3 h-3" />
-                                Reactivate
-                              </>
-                            ) : (
-                              <>
+                                Enable Access
+                              </button>
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => void handleSetUserStatus(u, 'suspended')}
+                                className="inline-flex items-center gap-1 rounded-lg bg-red-50 border border-red-200 px-2.5 py-1.5 text-[11px] font-bold text-red-700 hover:bg-red-100 disabled:opacity-50 cursor-pointer"
+                                title="Block this user from accessing HerbaRAJ"
+                              >
                                 <UserX className="w-3 h-3" />
-                                Suspend
-                              </>
-                            )}
-                          </button>
+                                Disable
+                              </button>
+                            </>
+                          ) : (
+                            <button
+                              type="button"
+                              role="switch"
+                              aria-checked={isEnabled}
+                              disabled={isBusy}
+                              onClick={() =>
+                                void handleSetUserStatus(u, isEnabled ? 'suspended' : 'active')
+                              }
+                              className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[11px] font-bold border transition-colors cursor-pointer disabled:opacity-50 ${
+                                isEnabled
+                                  ? 'bg-red-50 border-red-200 text-red-700 hover:bg-red-100'
+                                  : 'bg-emerald-600 border-emerald-600 text-white hover:bg-emerald-700'
+                              }`}
+                              title={
+                                isEnabled
+                                  ? 'Revoke this user’s access immediately'
+                                  : 'Restore this user’s access immediately'
+                              }
+                            >
+                              {isBusy ? (
+                                <Loader2 className="w-3 h-3 animate-spin" />
+                              ) : isEnabled ? (
+                                <UserX className="w-3 h-3" />
+                              ) : (
+                                <UserCheck className="w-3 h-3" />
+                              )}
+                              {isEnabled ? 'Disable Access' : 'Enable Access'}
+                            </button>
+                          )}
                         </>
                       )}
                     </div>
