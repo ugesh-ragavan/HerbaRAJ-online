@@ -63,35 +63,31 @@ function getClients(): ClientBundle {
 const HERBA_TOOLS: FunctionDeclaration[] = [
   {
     name: 'list_or_search_customers',
-    description:
-      'List all customers or search customers by name, status, or goal. Only available in Coach/Assistant Mode (never in Customer Intro Mode).',
+    description: 'List or search customers by name, status, or goal (Coach Mode only).',
     parameters: {
       type: Type.OBJECT,
       properties: {
-        query: { type: Type.STRING, description: 'Optional name, email, or keyword filter.' },
-        status: {
-          type: Type.STRING,
-          description: 'Optional status filter: new, active, follow-up-due, needs-support, paused, completed-goal.',
-        },
+        query: { type: Type.STRING, description: 'Optional name, email, or keyword.' },
+        status: { type: Type.STRING, description: 'new, active, follow-up-due, needs-support, paused, completed-goal.' },
       },
     },
   },
   {
     name: 'add_customer',
-    description: 'Create a new customer profile in the coach workspace.',
+    description: 'Create a new customer profile.',
     parameters: {
       type: Type.OBJECT,
       properties: {
-        name: { type: Type.STRING, description: 'Customer full name.' },
+        name: { type: Type.STRING },
         email: { type: Type.STRING },
         phone: { type: Type.STRING },
         age: { type: Type.NUMBER },
-        dob: { type: Type.STRING, description: 'Optional date of birth in YYYY-MM-DD format.' },
+        dob: { type: Type.STRING, description: 'YYYY-MM-DD' },
         gender: { type: Type.STRING, description: 'Male, Female, or Other.' },
         height_cm: { type: Type.NUMBER },
         starting_weight_kg: { type: Type.NUMBER },
         current_weight_kg: { type: Type.NUMBER },
-        goal: { type: Type.STRING, description: 'Primary wellness goal.' },
+        goal: { type: Type.STRING },
         notes: { type: Type.STRING },
         consent_status: { type: Type.STRING, description: 'granted, pending, or declined.' },
       },
@@ -100,17 +96,16 @@ const HERBA_TOOLS: FunctionDeclaration[] = [
   },
   {
     name: 'edit_customer',
-    description:
-      'Update an existing customer profile by name (name, email, phone, age, dob, gender, height_cm, current_weight_kg, goal, status, latest_feeling, notes). If updating weight or body composition metrics, update_customer_parameters is preferred; calling edit_customer with current_weight_kg also syncs today body reading automatically.',
+    description: 'Edit an existing customer profile (weight updates also sync today reading).',
     parameters: {
       type: Type.OBJECT,
       properties: {
-        customer_name: { type: Type.STRING, description: 'Existing customer name to look up.' },
+        customer_name: { type: Type.STRING },
         name: { type: Type.STRING },
         email: { type: Type.STRING },
         phone: { type: Type.STRING },
         age: { type: Type.NUMBER },
-        dob: { type: Type.STRING, description: 'Optional date of birth YYYY-MM-DD.' },
+        dob: { type: Type.STRING },
         gender: { type: Type.STRING },
         height_cm: { type: Type.NUMBER },
         current_weight_kg: { type: Type.NUMBER },
@@ -124,19 +119,18 @@ const HERBA_TOOLS: FunctionDeclaration[] = [
   },
   {
     name: 'delete_customer',
-    description:
-      'Request deletion of a customer profile. Always requires explicit coach confirmation before removing data.',
+    description: 'Request customer deletion (shows confirmation card before deleting).',
     parameters: {
       type: Type.OBJECT,
       properties: {
-        customer_name: { type: Type.STRING, description: 'Name of the customer to delete.' },
+        customer_name: { type: Type.STRING },
       },
       required: ['customer_name'],
     },
   },
   {
     name: 'add_body_reading',
-    description: 'Record a body composition reading for an existing customer.',
+    description: 'Record a body composition reading for a customer.',
     parameters: {
       type: Type.OBJECT,
       properties: {
@@ -159,8 +153,7 @@ const HERBA_TOOLS: FunctionDeclaration[] = [
   },
   {
     name: 'compare_customer_progress',
-    description:
-      'Compare a customer latest body-composition reading against their previous reading and return duration, weight deltas, and reference weight comparison.',
+    description: 'Compare a customer latest reading vs previous reading and ideal weight.',
     parameters: {
       type: Type.OBJECT,
       properties: {
@@ -171,37 +164,29 @@ const HERBA_TOOLS: FunctionDeclaration[] = [
   },
   {
     name: 'calculate_wellness_macros',
-    description:
-      'Calculate transparent Mifflin-St Jeor BMR, height-based reference weight, TDEE, and daily macro targets with guardrails.',
+    description: 'Calculate BMR, reference weight, TDEE, and daily macro targets.',
     parameters: {
       type: Type.OBJECT,
       properties: {
-        customer_name: { type: Type.STRING, description: 'Optional customer name to pull recorded stats.' },
+        customer_name: { type: Type.STRING },
         weight_kg: { type: Type.NUMBER },
         height_cm: { type: Type.NUMBER },
         age: { type: Type.NUMBER },
-        gender: { type: Type.STRING, description: 'Male or Female.' },
-        activity_level: {
-          type: Type.STRING,
-          description: 'sedentary, lightly_active, moderately_active, very_active, or highly_active.',
-        },
-        goal_type: {
-          type: Type.STRING,
-          description: 'maintenance, gentle_fat_loss, or gentle_gain.',
-        },
-        protein_factor: { type: Type.NUMBER, description: 'Grams of protein per kg (e.g. 1.4 or 1.6).' },
-        fat_percent: { type: Type.NUMBER, description: 'Decimal fat share between 0.20 and 0.40 (default 0.30).' },
+        gender: { type: Type.STRING },
+        activity_level: { type: Type.STRING, description: 'sedentary, lightly_active, moderately_active, very_active, highly_active.' },
+        goal_type: { type: Type.STRING, description: 'maintenance, gentle_fat_loss, gentle_gain.' },
+        protein_factor: { type: Type.NUMBER },
+        fat_percent: { type: Type.NUMBER },
       },
     },
   },
   {
     name: 'lookup_herbalife_product',
-    description:
-      'Search the verified Herbalife Product Catalog (US #6240-US-45 and India Market Range: Afresh, Shakemate, Dinoshake, Beta Heart, Vritilife, etc.) by name, SKU, flavor, goal, or category. Always call this before answering product questions.',
+    description: 'Search bundled US & India Herbalife product catalogs. Call before answering product questions.',
     parameters: {
       type: Type.OBJECT,
       properties: {
-        query: { type: Type.STRING, description: 'Product name, SKU code, ingredient, goal, or category.' },
+        query: { type: Type.STRING },
         audience: { type: Type.STRING, description: 'coach or customer.' },
       },
       required: ['query'],
@@ -209,12 +194,11 @@ const HERBA_TOOLS: FunctionDeclaration[] = [
   },
   {
     name: 'lookup_herbalife_knowledge',
-    description:
-      'Search the verified Herbalife Fitness Manual (Dr. David Heber & Dr. Luigi Gratton) and Global Nutrition Philosophy for coaching science: 40/30/30 macros, Cellular Nutrition, ShapeWorks pillars, protein targets (~1g/lb LBM), BIA body-composition & week-1 diuresis, heart rate zones, pre/post-workout recovery, ACSM hydration, GI/GL, Seven Colors of Health, NAB scientists, meal plans, recipes, and compliance/refund policy.',
+    description: 'Search Herbalife Fitness Manual & Global Nutrition Philosophy (macros, BIA, hydration, workouts, recipes).',
     parameters: {
       type: Type.OBJECT,
       properties: {
-        query: { type: Type.STRING, description: 'Nutrition science, BIA, exercise, hydration, recipe, or coaching topic.' },
+        query: { type: Type.STRING },
         audience: { type: Type.STRING, description: 'coach or customer.' },
       },
       required: ['query'],
@@ -222,55 +206,43 @@ const HERBA_TOOLS: FunctionDeclaration[] = [
   },
   {
     name: 'search_health_fitness_web',
-    description:
-      'Search the live internet STRICTLY for health, fitness, nutrition, wellness, body composition, or Herbalife product information (such as Herbalife Niteworks, regional SKUs, ingredients, or exercise science) when the bundled catalogs/manuals do not cover the question. NEVER use for non-health/non-fitness topics.',
+    description: 'Web search STRICTLY for health, fitness, nutrition, or Herbalife details not in bundled docs.',
     parameters: {
       type: Type.OBJECT,
       properties: {
-        query: {
-          type: Type.STRING,
-          description: 'Health, fitness, nutrition, wellness, or Herbalife product search query.',
-        },
+        query: { type: Type.STRING },
       },
       required: ['query'],
     },
   },
   {
     name: 'save_herba_memory',
-    description:
-      'Persist a durable coach preference, communication style note, or coaching fact into Firebase cloud memory so Herba remembers it seamlessly in future conversations.',
+    description: 'Save a coach preference or fact to persistent Firebase memory.',
     parameters: {
       type: Type.OBJECT,
       properties: {
-        note: {
-          type: Type.STRING,
-          description: 'Short, clear preference or fact to remember (e.g., "Coach prefers concise Tamil summaries" or "Coach primarily recommends India catalog products").',
-        },
-        category: {
-          type: Type.STRING,
-          description: 'Use "style" for overall coaching/response style preferences or "fact" for a specific remembered fact.',
-        },
+        note: { type: Type.STRING },
+        category: { type: Type.STRING, description: 'style or fact.' },
       },
       required: ['note'],
     },
   },
   {
     name: 'schedule_followup',
-    description: 'Schedule a coaching follow-up check-in for a customer.',
+    description: 'Schedule a follow-up check-in for a customer.',
     parameters: {
       type: Type.OBJECT,
       properties: {
         customer_name: { type: Type.STRING },
-        due_at: { type: Type.STRING, description: 'ISO date YYYY-MM-DD (defaults to 3 days from today if omitted).' },
-        summary: { type: Type.STRING, description: 'Short purpose of the follow-up.' },
+        due_at: { type: Type.STRING, description: 'YYYY-MM-DD (defaults to +3 days).' },
+        summary: { type: Type.STRING },
       },
       required: ['customer_name', 'summary'],
     },
   },
   {
     name: 'get_coach_briefing',
-    description:
-      'Retrieve today coaching dashboard summary: active customer count, follow-ups due today, customers needing attention, and Best Progress of the Week.',
+    description: 'Get today coaching summary: active count, follow-ups due, needing attention, top progress.',
     parameters: {
       type: Type.OBJECT,
       properties: {},
@@ -278,19 +250,17 @@ const HERBA_TOOLS: FunctionDeclaration[] = [
   },
   {
     name: 'start_customer_intro_mode',
-    description:
-      'Switch Herba into strict privacy-locked Customer Introduction Mode to warmly onboard a new customer sitting with the coach.',
+    description: 'Enter privacy-locked Customer Introduction Mode to onboard a new client.',
     parameters: {
       type: Type.OBJECT,
       properties: {
-        customer_name: { type: Type.STRING, description: 'Optional initial name if the coach already mentioned it.' },
+        customer_name: { type: Type.STRING },
       },
     },
   },
   {
     name: 'end_customer_intro_mode',
-    description:
-      'Finish Customer Introduction Mode, open the Review & Save Profile draft modal if details were collected, and return to Coach Mode.',
+    description: 'Exit Customer Intro Mode and optionally open the Review & Save modal.',
     parameters: {
       type: Type.OBJECT,
       properties: {
@@ -300,14 +270,13 @@ const HERBA_TOOLS: FunctionDeclaration[] = [
   },
   {
     name: 'update_customer_parameters',
-    description:
-      'PRIMARY tool to update a customer weight, body composition metrics, or profile fields immediately in one call. Always call this tool BEFORE confirming any weight or metric update to the coach. Syncs both the customer profile weight and today body reading immediately on screen.',
+    description: 'PRIMARY tool to immediately update a customer weight, body metrics, or profile fields.',
     parameters: {
       type: Type.OBJECT,
       properties: {
-        customer_name: { type: Type.STRING, description: 'Customer name to update.' },
+        customer_name: { type: Type.STRING },
         age: { type: Type.NUMBER },
-        dob: { type: Type.STRING, description: 'Optional date of birth YYYY-MM-DD.' },
+        dob: { type: Type.STRING },
         gender: { type: Type.STRING },
         height_cm: { type: Type.NUMBER },
         email: { type: Type.STRING },
@@ -318,7 +287,7 @@ const HERBA_TOOLS: FunctionDeclaration[] = [
         notes: { type: Type.STRING },
         starting_weight_kg: { type: Type.NUMBER },
         current_weight_kg: { type: Type.NUMBER },
-        measured_at: { type: Type.STRING, description: 'Reading date YYYY-MM-DD (defaults to today).' },
+        measured_at: { type: Type.STRING },
         body_weight_kg: { type: Type.NUMBER },
         bmr_kcal: { type: Type.NUMBER },
         bmi: { type: Type.NUMBER },
@@ -341,192 +310,140 @@ const HERBA_TOOLS: FunctionDeclaration[] = [
   },
   {
     name: 'show_customer_report',
-    description:
-      'Autonomously open the Reports page directly for a specific customer on screen, selecting them and loading their primary-metric wellness summary or progress certificate.',
+    description: 'Open Reports page for a customer (summary or certificate).',
     parameters: {
       type: Type.OBJECT,
       properties: {
-        customer_name: { type: Type.STRING, description: 'Customer name whose report should be displayed.' },
-        report_type: { type: Type.STRING, description: 'summary or certificate (default summary).' },
-        coach_note: { type: Type.STRING, description: 'Optional coach note to prefill on the report.' },
-        auto_save: { type: Type.BOOLEAN, description: 'Set true to also save a snapshot of this report to Firestore.' },
+        customer_name: { type: Type.STRING },
+        report_type: { type: Type.STRING, description: 'summary or certificate.' },
+        coach_note: { type: Type.STRING },
+        auto_save: { type: Type.BOOLEAN },
       },
       required: ['customer_name'],
     },
   },
   {
     name: 'send_customer_email',
-    description:
-      'Prepare a ready-to-send email (wellness report, certificate, follow-up reminder, or custom coaching message) for a customer and immediately open the Email Dispatch dialog on screen with To, Subject, Body, and Gmail launch buttons pre-filled.',
+    description: 'Prepare and open pre-filled Gmail email dispatch modal for a customer.',
     parameters: {
       type: Type.OBJECT,
       properties: {
-        customer_name: { type: Type.STRING, description: 'Customer name to email.' },
-        email_type: {
-          type: Type.STRING,
-          description: 'report, certificate, followup, or custom (default report).',
-        },
-        subject: { type: Type.STRING, description: 'Optional custom subject line.' },
-        custom_message: { type: Type.STRING, description: 'Optional custom email body or coaching message.' },
-        coach_note: { type: Type.STRING, description: 'Optional coach note included inside a report/certificate email.' },
+        customer_name: { type: Type.STRING },
+        email_type: { type: Type.STRING, description: 'report, certificate, followup, or custom.' },
+        subject: { type: Type.STRING },
+        custom_message: { type: Type.STRING },
+        coach_note: { type: Type.STRING },
       },
       required: ['customer_name'],
     },
   },
   {
     name: 'send_customer_whatsapp',
-    description:
-      'Prepare a pre-filled WhatsApp message (wellness progress report, recognition certificate, follow-up reminder, or custom coaching message) for a customer using the coach WhatsApp account, normalizing their phone number with the coach default country code (+91 by default), and open the WhatsApp Dispatch dialog on screen with PNG/PDF report card export and 1-click Open in WhatsApp.',
+    description: 'Prepare and open pre-filled WhatsApp dispatch dialog for a customer.',
     parameters: {
       type: Type.OBJECT,
       properties: {
-        customer_name: { type: Type.STRING, description: 'Customer name to message on WhatsApp (or "active" for current customer).' },
-        message_type: {
-          type: Type.STRING,
-          description: 'report, certificate, followup, or custom (default report). Use followup for reminders/check-ins.',
-        },
-        custom_message: {
-          type: Type.STRING,
-          description: 'Optional custom reminder note or message body spoken by the coach.',
-        },
-        coach_note: {
-          type: Type.STRING,
-          description: 'Optional coach encouragement note appended to a report or certificate.',
-        },
-        language: {
-          type: Type.STRING,
-          description: 'Optional language override: "ta-IN" for Tamil or "en" for English. Defaults to coach speech language.',
-        },
+        customer_name: { type: Type.STRING },
+        message_type: { type: Type.STRING, description: 'report, certificate, followup, or custom.' },
+        custom_message: { type: Type.STRING },
+        coach_note: { type: Type.STRING },
+        language: { type: Type.STRING },
       },
       required: ['customer_name'],
     },
   },
   {
     name: 'navigate_to_section',
-    description:
-      'Hands-free navigation to any app section or customer subpage (home, customers, metrics, insights, photos, reports, followups, products, settings), optionally focusing a specific customer.',
+    description: 'Navigate to an app section (home, customers, metrics, insights, photos, reports, followups, products, settings).',
     parameters: {
       type: Type.OBJECT,
       properties: {
-        section: {
-          type: Type.STRING,
-          description: 'One of: home, customers, metrics, insights, photos, reports, followups, products, settings.',
-        },
-        customer_name: {
-          type: Type.STRING,
-          description: 'Optional customer name to select (or open Photo Studio / Metrics / Report for).',
-        },
+        section: { type: Type.STRING },
+        customer_name: { type: Type.STRING },
       },
       required: ['section'],
     },
   },
   {
     name: 'complete_followup',
-    description: 'Mark a customer pending follow-up check-in as completed by voice command.',
+    description: 'Mark a customer pending follow-up as completed.',
     parameters: {
       type: Type.OBJECT,
       properties: {
-        customer_name: { type: Type.STRING, description: 'Customer whose follow-up should be marked completed.' },
-        summary_hint: { type: Type.STRING, description: 'Optional keyword to match a specific follow-up.' },
+        customer_name: { type: Type.STRING },
+        summary_hint: { type: Type.STRING },
       },
       required: ['customer_name'],
     },
   },
   {
     name: 'export_customer_report',
-    description: 'Export a customer wellness report or certificate immediately as PDF (print dialog) or PNG download.',
+    description: 'Export customer report or certificate as pdf or png.',
     parameters: {
       type: Type.OBJECT,
       properties: {
-        customer_name: { type: Type.STRING, description: 'Customer name.' },
+        customer_name: { type: Type.STRING },
         format: { type: Type.STRING, description: 'pdf or png.' },
-        report_type: { type: Type.STRING, description: 'summary or certificate (default summary).' },
+        report_type: { type: Type.STRING, description: 'summary or certificate.' },
       },
       required: ['customer_name', 'format'],
     },
   },
   {
     name: 'show_customer_metrics',
-    description:
-      'Display a sleek 5-second floating spotlight window on screen showing a customer latest body composition metrics (weight, ideal progress, BMI, body fat, muscle rate, visceral fat, BMR, metabolic age, and deltas) without leaving the current screen. Call this whenever the coach asks to see, check, or show a customer metrics or stats.',
+    description: 'Show a floating metrics spotlight card for a customer.',
     parameters: {
       type: Type.OBJECT,
       properties: {
-        customer_name: {
-          type: Type.STRING,
-          description: 'Customer name (leave blank or say "active" to show the currently active customer).',
-        },
-        pin: {
-          type: Type.BOOLEAN,
-          description: 'Set true only if the coach asks to pin or keep the metrics window open.',
-        },
+        customer_name: { type: Type.STRING },
+        pin: { type: Type.BOOLEAN },
       },
     },
   },
   {
     name: 'get_followup_reminders',
-    description:
-      'Retrieve pending coaching follow-up reminders (overdue, due today, or upcoming) and pop up a 5-second floating reminder card on screen with quick Mark Done and Email buttons. Call whenever the coach asks to be reminded about follow-ups or who to check in with.',
+    description: 'Show floating follow-up reminders card (today, overdue, week, or all).',
     parameters: {
       type: Type.OBJECT,
       properties: {
-        customer_name: {
-          type: Type.STRING,
-          description: 'Optional customer name to filter reminders for a specific person.',
-        },
-        timeframe: {
-          type: Type.STRING,
-          description: 'today, overdue, week, or all (default all).',
-        },
+        customer_name: { type: Type.STRING },
+        timeframe: { type: Type.STRING, description: 'today, overdue, week, or all.' },
       },
     },
   },
   {
     name: 'update_coach_app_settings',
-    description:
-      'Change HerbaRAJ app options hands-free by voice: switch workspace mode (Assistant Mode or Coach Mode), speech language (en-IN, en-US, ta-IN, tanglish), Herba voice (Zephyr, Aoede, Kore, Puck, Charon, Fenrir, Leda, Orus), avatar style (minimal_boy, handsome_boy, cute_robot, holo_blob), or toggle spoken replies on/off.',
+    description: 'Update workspace mode, speech language (en-IN, en-US, ta-IN, tanglish), voice, avatar, or spoken replies.',
     parameters: {
       type: Type.OBJECT,
       properties: {
-        workspace_mode: { type: Type.STRING, description: 'Assistant Mode or Coach Mode.' },
-        speech_language: { type: Type.STRING, description: 'en-IN, en-US, ta-IN (Tamil), or tanglish.' },
-        voice_name: { type: Type.STRING, description: 'Voice name such as Zephyr, Aoede, Kore, Puck, Charon, Fenrir.' },
-        speak_responses: { type: Type.BOOLEAN, description: 'true to speak replies aloud, false to silence Herba replies.' },
-        avatar_style: { type: Type.STRING, description: 'minimal_boy, handsome_boy, cute_robot, or holo_blob.' },
+        workspace_mode: { type: Type.STRING },
+        speech_language: { type: Type.STRING },
+        voice_name: { type: Type.STRING },
+        speak_responses: { type: Type.BOOLEAN },
+        avatar_style: { type: Type.STRING },
       },
     },
   },
   {
     name: 'start_lecture_time',
-    description:
-      'Launch Herba Lecture Time: a 3-to-5 minute structured, segment-by-segment spoken lecture on any health, wellness, human body, physique, organ, first-aid, nutrition, or lifestyle topic. Call this immediately whenever the user says "lecture time" with a topic or asks for a full lecture/speech on a health/body/first-aid topic.',
+    description: 'Start a 3-5 min Lecture Time spoken session on a health, body, organ, first-aid, or lifestyle topic.',
     parameters: {
       type: Type.OBJECT,
       properties: {
-        topic: {
-          type: Type.STRING,
-          description: 'The health, wellness, human body, physique, organ, first-aid, or lifestyle topic to lecture on.',
-        },
-        duration_minutes: {
-          type: Type.NUMBER,
-          description: 'Preferred duration between 3 and 5 minutes (default 4).',
-        },
+        topic: { type: Type.STRING },
+        duration_minutes: { type: Type.NUMBER },
       },
       required: ['topic'],
     },
   },
   {
     name: 'lookup_herbaraj_help',
-    description:
-      'Look up accurate step-by-step help, instructions, voice commands, button locations, and troubleshooting for ANY HerbaRAJ feature or option (Live Voice, Mute Mic vs Voice Reply Off, Quick Actions, Customers, 16 Body Metrics, Scale Screenshot Scanner, 5-Second Spotlight, WhatsApp reminders & reports, Gmail loader, Reports & Certificates, Follow-ups, Photo Studio, Lecture Time, Product Catalog, Customer Intro Mode, Cloud Memory, Avatars, Backups, PWA install). Call this whenever the user asks what Herba/HerbaRAJ can do, how to use any feature, where to find an option, or needs troubleshooting.',
+    description: 'Look up HerbaRAJ app features, buttons, voice commands, and troubleshooting.',
     parameters: {
       type: Type.OBJECT,
       properties: {
-        query: {
-          type: Type.STRING,
-          description:
-            'Feature name, question, or "all" for a full overview of everything HerbaRAJ can do (e.g., "whatsapp", "photo studio", "lecture time", "mute mic", "backup", "all").',
-        },
+        query: { type: Type.STRING },
       },
       required: ['query'],
     },
@@ -536,7 +453,7 @@ const HERBA_TOOLS: FunctionDeclaration[] = [
 const CUSTOMER_INTRO_TOOLS: FunctionDeclaration[] = [
   {
     name: 'lookup_herbalife_product',
-    description: 'Look up verified Herbalife product details (US & India catalogs) for a customer without revealing any other customer data.',
+    description: 'Look up verified Herbalife products (no other customer data).',
     parameters: {
       type: Type.OBJECT,
       properties: {
@@ -548,7 +465,7 @@ const CUSTOMER_INTRO_TOOLS: FunctionDeclaration[] = [
   },
   {
     name: 'lookup_herbalife_knowledge',
-    description: 'Look up verified Herbalife Fitness Manual & Global Nutrition Philosophy science for a customer without revealing any other customer data.',
+    description: 'Look up verified Herbalife nutrition & fitness science.',
     parameters: {
       type: Type.OBJECT,
       properties: {
@@ -560,8 +477,7 @@ const CUSTOMER_INTRO_TOOLS: FunctionDeclaration[] = [
   },
   {
     name: 'lookup_herbaraj_help',
-    description:
-      'Look up accurate help explaining what HerbaRAJ is and how its wellness journal features work (safe in Customer Intro Mode — never exposes any other customer data).',
+    description: 'Explain HerbaRAJ features safely without other customer data.',
     parameters: {
       type: Type.OBJECT,
       properties: {
@@ -572,8 +488,7 @@ const CUSTOMER_INTRO_TOOLS: FunctionDeclaration[] = [
   },
   {
     name: 'search_health_fitness_web',
-    description:
-      'Search the live internet STRICTLY for health, fitness, nutrition, wellness, or Herbalife product information without revealing any customer data.',
+    description: 'Web search strictly for health, fitness, nutrition, or Herbalife info.',
     parameters: {
       type: Type.OBJECT,
       properties: {
@@ -584,8 +499,7 @@ const CUSTOMER_INTRO_TOOLS: FunctionDeclaration[] = [
   },
   {
     name: 'start_lecture_time',
-    description:
-      'Launch Herba Lecture Time: a 3-to-5 minute structured spoken lecture on any health, wellness, body, physique, organ, first-aid, or lifestyle topic without exposing any other customer data.',
+    description: 'Start a 3-5 min health/body/first-aid/lifestyle lecture.',
     parameters: {
       type: Type.OBJECT,
       properties: {
@@ -597,7 +511,7 @@ const CUSTOMER_INTRO_TOOLS: FunctionDeclaration[] = [
   },
   {
     name: 'end_customer_intro_mode',
-    description: 'Complete onboarding and open the Review & Save Profile modal for the coach to review and save.',
+    description: 'Finish onboarding and open Review & Save Profile modal.',
     parameters: {
       type: Type.OBJECT,
       properties: {
@@ -608,8 +522,8 @@ const CUSTOMER_INTRO_TOOLS: FunctionDeclaration[] = [
 ];
 
 const CHAT_MODEL_LADDER = [
-  'gemini-4-hydrogen',
   'gemini-3.5-flash-lite',
+  'gemini-4-hydrogen',
 ];
 
 const HEALTH_MODEL_LADDER = [
@@ -618,16 +532,16 @@ const HEALTH_MODEL_LADDER = [
 ];
 
 const LECTURE_MODEL_LADDER = [
-  'gemini-4-hydrogen',
   'gemini-3.5-flash-lite',
+  'gemini-4-hydrogen',
 ];
 
 function getFastThinkingConfig(model: string): { thinkingLevel: ThinkingLevel } | undefined {
-  if (model === 'gemini-4-hydrogen') {
-    return { thinkingLevel: ThinkingLevel.LOW };
-  }
   if (model === 'gemini-3.5-flash-lite') {
     return { thinkingLevel: ThinkingLevel.MINIMAL };
+  }
+  if (model === 'gemini-4-hydrogen') {
+    return { thinkingLevel: ThinkingLevel.LOW };
   }
   return undefined;
 }
@@ -1469,6 +1383,9 @@ export class ErrorOverlay extends HTMLElement {}
             model: 'gemini-4-live',
             config: {
               responseModalities: [Modality.AUDIO],
+              thinkingConfig: {
+                thinkingLevel: ThinkingLevel.MINIMAL,
+              },
               speechConfig: {
                 voiceConfig: {
                   prebuiltVoiceConfig: { voiceName: msg.voiceName || 'Zephyr' },

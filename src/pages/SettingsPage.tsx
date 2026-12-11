@@ -699,8 +699,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             <strong>Last Active Model:</strong> {telemetry.lastModel}
           </div>
           <div>
-            <strong>Model Ladder:</strong> Live: gemini-4-live · Reasoning & Vision: gemini-4-hydrogen →
-            gemini-3.1-flash-lite → gemini-3.5-flash-lite → gemini-flash-latest · Neural TTS: gemini-3.8-flash-lite-tts
+            <strong>Model Ladder:</strong> Live: gemini-4-live (Minimal Thinking) · Fast Chat &amp; Vision:
+            gemini-3.5-flash-lite → gemini-4-hydrogen · Neural TTS: gemini-3.8-flash-lite-tts
           </div>
         </div>
       </section>

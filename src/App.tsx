@@ -2071,7 +2071,7 @@ export default function App() {
         activeCustomerName: activeCust?.name || '',
         handoffDraft: handoffRef.current,
         memory: memoryRef.current,
-        recentTranscript: transcriptRef.current,
+        recentTranscript: chatHistoryRef.current.length === 0 ? transcriptRef.current : undefined,
       });
 
       try {

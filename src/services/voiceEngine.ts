@@ -861,7 +861,9 @@ export class HerbaVoiceEngine {
   private startMicCapture(): void {
     if (!this.inputCtx || !this.micStream || !this.inputAnalyser) return;
     const source = this.inputCtx.createMediaStreamSource(this.micStream);
-    const processor = this.inputCtx.createScriptProcessor(2048, 1, 1);
+    // ~42–64ms low-latency capture frames across both 16kHz and 48kHz hardware sample rates
+    const bufferSize = this.inputCtx.sampleRate <= 24000 ? 1024 : 2048;
+    const processor = this.inputCtx.createScriptProcessor(bufferSize, 1, 1);
     this.processor = processor;
 
     // Route processor through a zero-gain node so it stays active WITHOUT feeding mic audio back out the speakers
@@ -902,7 +904,7 @@ export class HerbaVoiceEngine {
           this.silentMicFramesCount = 0;
         } else if (!this.hasReceivedMicSignal && !this.silentMicWarningShown) {
           this.silentMicFramesCount += 1;
-          const framesPerSec = (this.inputCtx?.sampleRate || 48000) / 2048;
+          const framesPerSec = (this.inputCtx?.sampleRate || 48000) / bufferSize;
           if (this.silentMicFramesCount > framesPerSec * 4.5) {
             this.silentMicWarningShown = true;
             this.callbacks.onSessionNotice?.(
@@ -1118,27 +1120,31 @@ export class HerbaVoiceEngine {
     }
   }
 
-  /** Split text strictly on complete sentence/clause boundaries so Herba never cuts off mid-sentence */
+  /** Split text on complete sentence boundaries, keeping chunk 0 short (~180 chars) so first audio plays fast */
   private splitIntoSpeechChunks(text: string, maxChunkChars = HerbaVoiceEngine.SPEECH_CHUNK_CHARS): string[] {
     const normalized = text.trim();
     if (!normalized) return [];
-    if (normalized.length <= maxChunkChars) return [normalized];
+    const firstChunkLimit = Math.min(maxChunkChars, 180);
+    if (normalized.length <= firstChunkLimit) return [normalized];
 
     const rawSentences = normalized.match(/[^.!?\n\u0964]+(?:[.!?\n\u0964]+|$)/g) || [normalized];
     const chunks: string[] = [];
     let current = '';
 
+    const activeLimit = () => (chunks.length === 0 ? firstChunkLimit : maxChunkChars);
+
     const pushLongSentence = (sentence: string) => {
       let remaining = sentence.trim();
-      while (remaining.length > maxChunkChars) {
-        const slice = remaining.slice(0, maxChunkChars);
+      while (remaining.length > activeLimit()) {
+        const limit = activeLimit();
+        const slice = remaining.slice(0, limit);
         const breakIdx = Math.max(
           slice.lastIndexOf('; '),
           slice.lastIndexOf(', '),
           slice.lastIndexOf(' — '),
           slice.lastIndexOf(' ')
         );
-        const cut = breakIdx > Math.floor(maxChunkChars * 0.45) ? breakIdx + 1 : maxChunkChars;
+        const cut = breakIdx > Math.floor(limit * 0.45) ? breakIdx + 1 : limit;
         chunks.push(remaining.slice(0, cut).trim());
         remaining = remaining.slice(cut).trim();
       }
@@ -1148,18 +1154,19 @@ export class HerbaVoiceEngine {
     for (const sentence of rawSentences) {
       const s = sentence.trim();
       if (!s) continue;
+      const limit = activeLimit();
       if (!current) {
-        if (s.length <= maxChunkChars) {
+        if (s.length <= limit) {
           current = s;
         } else {
           pushLongSentence(s);
         }
-      } else if (current.length + 1 + s.length <= maxChunkChars) {
+      } else if (current.length + 1 + s.length <= limit) {
         current = `${current} ${s}`;
       } else {
         chunks.push(current);
         current = '';
-        if (s.length <= maxChunkChars) {
+        if (s.length <= activeLimit()) {
           current = s;
         } else {
           pushLongSentence(s);
