@@ -33,6 +33,15 @@ import {
 } from '../components/AdminAccessPanel';
 import type { UserAccessRecord, UserRole } from '../services/activationService';
 import { COMMON_COUNTRY_CODES, normalizeCountryCode } from '../services/whatsappService';
+import {
+  detectSmartTvBrowser,
+  getStoredDeviceMicId,
+  getStoredDeviceMicMode,
+  resolveUseTvMicInput,
+  setStoredDeviceMicId,
+  setStoredDeviceMicMode,
+  type DeviceMicMode,
+} from '../services/voiceEngine';
 
 interface SettingsPageProps {
   coach: CoachProfile;
@@ -52,6 +61,7 @@ interface SettingsPageProps {
   onSwitchAccount: () => void;
   onSignOut: () => void;
   onPreviewVoice: (voiceName: string, language: 'en-IN' | 'ta-IN' | 'tanglish') => Promise<void>;
+  onDeviceMicConfigChange?: () => void;
   onRestoreBackup: (db: HerbaDatabase) => void;
   onResetToSampleData: () => void;
 }
@@ -74,6 +84,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   onSwitchAccount,
   onSignOut,
   onPreviewVoice,
+  onDeviceMicConfigChange,
   onRestoreBackup,
   onResetToSampleData,
 }) => {
@@ -88,7 +99,58 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   const [healthResult, setHealthResult] = useState<{ ok: boolean; message: string } | null>(null);
   const [restoreError, setRestoreError] = useState('');
   const [showDocs, setShowDocs] = useState(false);
+  const [deviceMicMode, setDeviceMicMode] = useState<DeviceMicMode>(() => getStoredDeviceMicMode());
+  const [deviceMicId, setDeviceMicId] = useState<string>(() => getStoredDeviceMicId());
+  const [audioInputs, setAudioInputs] = useState<Array<{ deviceId: string; label: string }>>([]);
+  const [loadingMics, setLoadingMics] = useState(false);
+  const isTvDetected = detectSmartTvBrowser();
+  const effectiveTvMic = resolveUseTvMicInput(deviceMicMode);
   const restoreInputRef = useRef<HTMLInputElement | null>(null);
+
+  const loadAudioInputDevices = async (requestPermissionIfUnlabeled = false) => {
+    if (typeof navigator === 'undefined' || !navigator.mediaDevices?.enumerateDevices) return;
+    setLoadingMics(true);
+    try {
+      let devices = await navigator.mediaDevices.enumerateDevices();
+      let mics = devices.filter((d) => d.kind === 'audioinput');
+      if (
+        requestPermissionIfUnlabeled &&
+        mics.length > 0 &&
+        mics.every((m) => !m.label) &&
+        navigator.mediaDevices.getUserMedia
+      ) {
+        try {
+          const tempStream = await navigator.mediaDevices.getUserMedia({
+            audio: effectiveTvMic
+              ? { echoCancellation: false, noiseSuppression: false, autoGainControl: false }
+              : true,
+          });
+          tempStream.getTracks().forEach((t) => t.stop());
+          devices = await navigator.mediaDevices.enumerateDevices();
+          mics = devices.filter((d) => d.kind === 'audioinput');
+        } catch {
+          // permission declined or busy — keep unlabeled list
+        }
+      }
+      setAudioInputs(
+        mics
+          .filter((m) => Boolean(m.deviceId))
+          .map((m, idx) => ({
+            deviceId: m.deviceId,
+            label: m.label || `Microphone ${idx + 1}`,
+          }))
+      );
+    } catch {
+      // ignore enumeration errors on restricted browsers
+    } finally {
+      setLoadingMics(false);
+    }
+  };
+
+  useEffect(() => {
+    void loadAudioInputDevices(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     setEngineForm(settings);
@@ -476,6 +538,80 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             </div>
             <p className="text-[11px] text-[#4A6650] mt-1 leading-snug">
               Applied automatically to 10-digit numbers when Herba drafts WhatsApp reminders or reports. Numbers with an explicit + prefix are kept as-is.
+            </p>
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-[#4A6650] mb-1">
+              Microphone Input Mode (This Device Only)
+            </label>
+            <select
+              value={deviceMicMode}
+              onChange={(e) => {
+                const next = e.target.value as DeviceMicMode;
+                setDeviceMicMode(next);
+                setStoredDeviceMicMode(next);
+                onDeviceMicConfigChange?.();
+                showNotice(
+                  resolveUseTvMicInput(next)
+                    ? 'Standard MIC Input enabled for this TV browser (phone-call mode disabled).'
+                    : 'Standard Call-Mode AEC active for this device.'
+                );
+              }}
+              className={inputClass}
+            >
+              <option value="auto">
+                Auto ({isTvDetected ? 'TV Detected → Standard MIC' : 'Phone/PC → Call-Mode AEC'})
+              </option>
+              <option value="tv_mic">Standard MIC Input (TV Mode — Disables Phone Call Mode)</option>
+              <option value="standard">Call-Mode AEC (Phone / Laptop Default)</option>
+            </select>
+            <p className="text-[11px] text-[#4A6650] mt-1 leading-snug">
+              {effectiveTvMic
+                ? 'Active: Standard MIC input (avoids Android phone-call mode so TV, USB & Bluetooth mics work cleanly).'
+                : 'Active: Full-duplex Call-Mode AEC for phones & laptops. Switch to TV Mode if this Smart TV browser hides its TV user-agent.'}
+            </p>
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-[#4A6650] mb-1">
+              Microphone Device (This Device Only)
+            </label>
+            <div className="flex items-center gap-2">
+              <select
+                value={deviceMicId}
+                onChange={(e) => {
+                  const nextId = e.target.value;
+                  setDeviceMicId(nextId);
+                  setStoredDeviceMicId(nextId);
+                  onDeviceMicConfigChange?.();
+                  showNotice('Microphone device updated for this browser.');
+                }}
+                className="flex-1 min-w-0 rounded-xl border border-[#C9D8C7] bg-white px-3.5 py-2 text-sm text-[#0F2A1D] focus:outline-none focus:border-[#375534]"
+              >
+                <option value="">System Default Microphone</option>
+                {audioInputs.map((mic) => (
+                  <option key={mic.deviceId} value={mic.deviceId}>
+                    {mic.label}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                disabled={loadingMics}
+                onClick={() => void loadAudioInputDevices(true)}
+                className="inline-flex items-center justify-center rounded-xl border border-[#C9D8C7] bg-[#F2F6EE] px-2.5 py-2 text-xs font-bold text-[#0F2A1D] hover:bg-[#E3EED4] disabled:opacity-50 cursor-pointer shrink-0"
+                title="Detect connected TV / USB / Bluetooth microphones"
+              >
+                {loadingMics ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <RefreshCw className="w-3.5 h-3.5" />
+                )}
+              </button>
+            </div>
+            <p className="text-[11px] text-[#4A6650] mt-1 leading-snug">
+              If your Android TV has a USB webcam/mic or Bluetooth mic attached, click Refresh and pick it here. Saved locally on this device only.
             </p>
           </div>
 

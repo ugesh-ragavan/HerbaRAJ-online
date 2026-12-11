@@ -12,12 +12,86 @@ export interface VoiceCallbacks {
   onSessionNotice?: (message: string) => void;
 }
 
+export type DeviceMicMode = 'auto' | 'tv_mic' | 'standard';
+
+const DEVICE_MIC_MODE_KEY = 'herbaraj_device_mic_mode';
+const DEVICE_MIC_ID_KEY = 'herbaraj_device_mic_id';
+
+const SMART_TV_UA_PATTERN =
+  /android\s*tv|googletv|smart[-\s]?tv|smarttv|tizen|web0s|webos|netcast|viera|bravia|shield|mibox|mi\s*tv|aft[a-z0-9]{2,}|hbbtv|crkey|chromecast|tv\s*bro|browsehere|jiopages|puffin.*tv|leanback|philipstv|hisense|opera\s*tv|appletv|roku|kodi|\bdtv\b/i;
+
+/**
+ * Detects Android TV, Google TV, Fire TV, and Smart TV browsers.
+ * Also catches sideloaded Chrome/WebViews on Android TV boxes (Android UA with zero touch points).
+ * Never triggers on normal Android phones, tablets, or desktop browsers.
+ */
+export function detectSmartTvBrowser(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  const ua = navigator.userAgent || '';
+  if (SMART_TV_UA_PATTERN.test(ua)) return true;
+  if (/android/i.test(ua) && (navigator.maxTouchPoints ?? 0) === 0) {
+    return true;
+  }
+  return false;
+}
+
+export function getStoredDeviceMicMode(): DeviceMicMode {
+  if (typeof window === 'undefined') return 'auto';
+  try {
+    const val = window.localStorage.getItem(DEVICE_MIC_MODE_KEY);
+    if (val === 'tv_mic' || val === 'standard' || val === 'auto') return val;
+  } catch {
+    // ignore storage errors
+  }
+  return 'auto';
+}
+
+export function setStoredDeviceMicMode(mode: DeviceMicMode): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(DEVICE_MIC_MODE_KEY, mode);
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function getStoredDeviceMicId(): string {
+  if (typeof window === 'undefined') return '';
+  try {
+    return window.localStorage.getItem(DEVICE_MIC_ID_KEY) || '';
+  } catch {
+    // ignore storage errors
+  }
+  return '';
+}
+
+export function setStoredDeviceMicId(deviceId: string): void {
+  if (typeof window === 'undefined') return;
+  try {
+    if (deviceId) {
+      window.localStorage.setItem(DEVICE_MIC_ID_KEY, deviceId);
+    } else {
+      window.localStorage.removeItem(DEVICE_MIC_ID_KEY);
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function resolveUseTvMicInput(mode: DeviceMicMode = getStoredDeviceMicMode()): boolean {
+  if (mode === 'tv_mic') return true;
+  if (mode === 'standard') return false;
+  return detectSmartTvBrowser();
+}
+
 export interface VoiceStartOptions {
   preferLive: boolean;
   systemInstruction: string;
   voiceName: string;
   speechLanguage?: string;
   isCustomerIntroMode: boolean;
+  micMode?: DeviceMicMode;
+  micDeviceId?: string;
 }
 
 function downsampleFloat32(input: Float32Array, inputRate: number, targetRate = 16000): Float32Array {
@@ -130,6 +204,11 @@ export class HerbaVoiceEngine {
   private isSpeakerMuted = false;
   private isLiveConnected = false;
   private liveModeActive = false;
+  private tvMicActive = false;
+  private lastOutputAudioEndMs = 0;
+  private silentMicFramesCount = 0;
+  private hasReceivedMicSignal = false;
+  private silentMicWarningShown = false;
   private ignoreLiveAudioUntilNextTurn = false;
   private interruptedAt = 0;
   private userInitiatedStop = false;
@@ -437,19 +516,90 @@ export class HerbaVoiceEngine {
     return started ? 'webspeech' : 'failed';
   }
 
+  private async acquireMicStream(useTvMic: boolean, preferredDeviceId?: string): Promise<MediaStream> {
+    const deviceConstraint = preferredDeviceId ? { deviceId: { ideal: preferredDeviceId } } : {};
+
+    // On Android TV / Smart TV browsers, echoCancellation:true forces Android AudioManager into
+    // MODE_IN_COMMUNICATION (phone-call mode / VOICE_COMMUNICATION), which breaks or silences TV/USB/Bluetooth mics.
+    // Requesting raw/standard MIC constraints keeps Android in MODE_NORMAL using AudioSource.MIC.
+    const candidates: MediaStreamConstraints[] = useTvMic
+      ? [
+          {
+            audio: {
+              ...deviceConstraint,
+              echoCancellation: false,
+              noiseSuppression: false,
+              autoGainControl: false,
+              channelCount: 1,
+            },
+          },
+          {
+            audio: {
+              ...deviceConstraint,
+              echoCancellation: false,
+              noiseSuppression: false,
+              autoGainControl: false,
+            },
+          },
+          {
+            audio: {
+              echoCancellation: false,
+              noiseSuppression: false,
+              autoGainControl: false,
+            },
+          },
+          { audio: true },
+        ]
+      : [
+          {
+            audio: {
+              ...deviceConstraint,
+              echoCancellation: true,
+              noiseSuppression: true,
+              autoGainControl: true,
+              channelCount: 1,
+            },
+          },
+          {
+            audio: {
+              echoCancellation: true,
+              noiseSuppression: true,
+              autoGainControl: true,
+            },
+          },
+          { audio: true },
+        ];
+
+    let lastErr: unknown = null;
+    for (const constraints of candidates) {
+      try {
+        return await navigator.mediaDevices.getUserMedia(constraints);
+      } catch (err) {
+        lastErr = err;
+        const info = classifyMicError(err);
+        // Never retry if the user explicitly blocked permission or no mic hardware exists
+        if (info.isMicBlocked) {
+          throw err;
+        }
+      }
+    }
+    throw lastErr || new Error('Could not open microphone.');
+  }
+
   private async startGeminiLive(options: VoiceStartOptions, mySeq: number): Promise<void> {
     this.callbacks.onStateChange('working', 'Connecting');
     this.unlockAudio();
 
+    const useTvMic = resolveUseTvMicInput(options.micMode ?? getStoredDeviceMicMode());
+    const preferredMicId = options.micDeviceId ?? getStoredDeviceMicId();
+    this.tvMicActive = useTvMic;
+    this.silentMicFramesCount = 0;
+    this.hasReceivedMicSignal = false;
+    this.silentMicWarningShown = false;
+    this.lastOutputAudioEndMs = 0;
+
     // Request microphone access FIRST inside the user click gesture so browser permission prompts fire reliably
-    const stream = await navigator.mediaDevices.getUserMedia({
-      audio: {
-        echoCancellation: true,
-        noiseSuppression: true,
-        autoGainControl: true,
-        channelCount: 1,
-      },
-    });
+    const stream = await this.acquireMicStream(useTvMic, preferredMicId || undefined);
 
     if (this.startSeq !== mySeq) {
       stream.getTracks().forEach((t) => t.stop());
@@ -471,24 +621,35 @@ export class HerbaVoiceEngine {
       (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
 
     let inputCtx: AudioContext;
-    try {
-      inputCtx = new AudioCtxCtor({ sampleRate: 16000 });
-    } catch {
-      inputCtx = new AudioCtxCtor();
-    }
-
     let outputCtx: AudioContext;
-    try {
-      outputCtx = new AudioCtxCtor({ sampleRate: 24000 });
-    } catch {
-      outputCtx = new AudioCtxCtor();
-    }
 
-    await Promise.allSettled([inputCtx.resume(), outputCtx.resume()]);
+    if (useTvMic) {
+      // Android TV AudioFlinger works most reliably with a single native-rate AudioContext (typically 48kHz);
+      // downsampleFloat32 resamples mic frames to 16kHz PCM, and Web Audio automatically resamples 24kHz playback buffers.
+      inputCtx = new AudioCtxCtor();
+      outputCtx = inputCtx;
+      await Promise.allSettled([inputCtx.resume()]);
+    } else {
+      try {
+        inputCtx = new AudioCtxCtor({ sampleRate: 16000 });
+      } catch {
+        inputCtx = new AudioCtxCtor();
+      }
+
+      try {
+        outputCtx = new AudioCtxCtor({ sampleRate: 24000 });
+      } catch {
+        outputCtx = new AudioCtxCtor();
+      }
+
+      await Promise.allSettled([inputCtx.resume(), outputCtx.resume()]);
+    }
 
     if (this.startSeq !== mySeq) {
       void inputCtx.close();
-      void outputCtx.close();
+      if (outputCtx !== inputCtx) {
+        void outputCtx.close();
+      }
       throw new Error('Voice start superseded');
     }
 
@@ -714,20 +875,61 @@ export class HerbaVoiceEngine {
 
     processor.onaudioprocess = (e) => {
       if (this.isMicMuted || !this.ws || this.ws.readyState !== WebSocket.OPEN) return;
-      const float32 = e.inputBuffer.getChannelData(0);
+      const rawFloat32 = e.inputBuffer.getChannelData(0);
 
       let sumSq = 0;
-      for (let i = 0; i < float32.length; i++) {
-        sumSq += float32[i] * float32[i];
+      for (let i = 0; i < rawFloat32.length; i++) {
+        sumSq += rawFloat32[i] * rawFloat32[i];
       }
-      const rms = Math.sqrt(sumSq / float32.length);
+      const rms = Math.sqrt(sumSq / rawFloat32.length);
 
-      // Mild echo suppression while Herba is speaking, low enough (0.028) that natural speech easily barges in
-      if (this.activeSources.length > 0 && !this.isSpeakerMuted && rms < 0.028) {
-        return;
+      const isHerbaPlaying = this.activeSources.length > 0 && !this.isSpeakerMuted;
+
+      if (this.tvMicActive) {
+        // Without call-mode hardware AEC on TV, pause mic upload while TV speakers play Herba (+380ms room echo tail)
+        // so Herba never hears its own voice and loops.
+        if (isHerbaPlaying) {
+          this.lastOutputAudioEndMs = Date.now();
+          return;
+        }
+        if (this.lastOutputAudioEndMs > 0 && Date.now() - this.lastOutputAudioEndMs < 380) {
+          return;
+        }
+
+        // Track if the TV browser is returning dead/all-zero samples so we can warn the coach cleanly
+        if (rms > 0.00025) {
+          this.hasReceivedMicSignal = true;
+          this.silentMicFramesCount = 0;
+        } else if (!this.hasReceivedMicSignal && !this.silentMicWarningShown) {
+          this.silentMicFramesCount += 1;
+          const framesPerSec = (this.inputCtx?.sampleRate || 48000) / 2048;
+          if (this.silentMicFramesCount > framesPerSec * 4.5) {
+            this.silentMicWarningShown = true;
+            this.callbacks.onSessionNotice?.(
+              'TV mic is receiving silence. If you use a USB/Bluetooth mic or remote, select it in Settings → Microphone Input or check TV browser mic permissions.'
+            );
+          }
+        }
+      } else {
+        // Normal phone/PC mode with hardware AEC: mild echo gate that still lets natural speech barge in
+        if (isHerbaPlaying && rms < 0.028) {
+          return;
+        }
       }
 
-      const base64 = float32ToPcm16Base64(float32, this.inputCtx?.sampleRate || 16000);
+      // In TV MIC mode (autoGainControl: false), gently boost quiet far-field / USB mic speech without clipping
+      let samplesToSend = rawFloat32;
+      if (this.tvMicActive && rms > 0.002 && rms < 0.09) {
+        const gain = Math.min(3.2, 0.12 / rms);
+        const boosted = new Float32Array(rawFloat32.length);
+        for (let i = 0; i < rawFloat32.length; i++) {
+          const v = rawFloat32[i] * gain;
+          boosted[i] = v > 0.98 ? 0.98 : v < -0.98 ? -0.98 : v;
+        }
+        samplesToSend = boosted;
+      }
+
+      const base64 = float32ToPcm16Base64(samplesToSend, this.inputCtx?.sampleRate || 16000);
       try {
         this.ws.send(JSON.stringify({ type: 'audio', audio: base64 }));
       } catch {
@@ -757,8 +959,11 @@ export class HerbaVoiceEngine {
     this.activeSources.push(src);
     src.onended = () => {
       this.activeSources = this.activeSources.filter((s) => s !== src);
-      if (this.activeSources.length === 0 && this.liveModeActive) {
-        this.callbacks.onStateChange(this.isMicMuted ? 'muted' : 'listening', 'Live Voice');
+      if (this.activeSources.length === 0) {
+        this.lastOutputAudioEndMs = Date.now();
+        if (this.liveModeActive) {
+          this.callbacks.onStateChange(this.isMicMuted ? 'muted' : 'listening', 'Live Voice');
+        }
       }
     };
   }
@@ -1515,14 +1720,17 @@ export class HerbaVoiceEngine {
       });
       this.micStream = null;
     }
-    if (this.inputCtx) {
-      void this.inputCtx.close();
-      this.inputCtx = null;
+    const inCtx = this.inputCtx;
+    const outCtx = this.outputCtx;
+    this.inputCtx = null;
+    this.outputCtx = null;
+    if (inCtx) {
+      void inCtx.close();
     }
-    if (this.outputCtx) {
-      void this.outputCtx.close();
-      this.outputCtx = null;
+    if (outCtx && outCtx !== inCtx) {
+      void outCtx.close();
     }
+    this.tvMicActive = false;
     this.outputGain = null;
     this.outputAnalyser = null;
     this.inputAnalyser = null;

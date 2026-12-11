@@ -89,7 +89,12 @@ import {
   parseDirectLectureCommand,
   type ToolExecutionContext,
 } from './services/herbaBrain';
-import { HerbaVoiceEngine } from './services/voiceEngine';
+import {
+  HerbaVoiceEngine,
+  getStoredDeviceMicId,
+  getStoredDeviceMicMode,
+  resolveUseTvMicInput,
+} from './services/voiceEngine';
 import {
   HerbaBrandMark,
   detectDirectEmotionCommand,
@@ -2415,12 +2420,18 @@ export default function App() {
       isLiveVoice: true,
     });
 
+    const micMode = getStoredDeviceMicMode();
+    const micDeviceId = getStoredDeviceMicId();
+    const usingTvMic = resolveUseTvMicInput(micMode);
+
     const mode = await engine.startVoice({
       preferLive: true,
       systemInstruction,
       voiceName: currentDb.settings.voiceName,
       speechLanguage: currentDb.settings.speechLanguage || 'auto',
       isCustomerIntroMode: Boolean(handoffRef.current?.active),
+      micMode,
+      micDeviceId: micDeviceId || undefined,
     });
 
     setIsVoiceConnecting(false);
@@ -2443,10 +2454,14 @@ export default function App() {
           role: 'system' as const,
           text: announceRestart
             ? mode === 'live'
-              ? 'Live voice refreshed and ready.'
+              ? usingTvMic
+                ? 'Live voice refreshed (TV Standard MIC input).'
+                : 'Live voice refreshed and ready.'
               : 'Voice listening refreshed and ready.'
             : mode === 'live'
-            ? 'Live voice session active. Speak naturally — Herba is listening.'
+            ? usingTvMic
+              ? 'Live voice active (TV Standard MIC input). Speak naturally after Herba finishes.'
+              : 'Live voice session active. Speak naturally — Herba is listening.'
             : 'Voice listening active — speak naturally and Herba will respond.',
           timestamp: new Date().toISOString(),
         },
@@ -2576,6 +2591,8 @@ export default function App() {
             voiceName: normalized.voiceName,
             speechLanguage: normalized.speechLanguage || 'auto',
             isCustomerIntroMode: Boolean(handoffRef.current?.active),
+            micMode: getStoredDeviceMicMode(),
+            micDeviceId: getStoredDeviceMicId() || undefined,
           })
           .then((mode) => {
             if (mode === 'failed') {
@@ -3141,6 +3158,11 @@ export default function App() {
             }}
             onUpdateSettings={handleApplySettings}
             onUpdateMemory={handleUpdateMemory}
+            onDeviceMicConfigChange={() => {
+              if (voiceRef.current?.isVoiceRunning()) {
+                void startVoiceSession(true);
+              }
+            }}
             onClearChatHistory={() => {
               const idsToDelete = Array.from(
                 new Set([...cloudMessageIdsRef.current, ...transcriptRef.current.map((m) => m.id)])
