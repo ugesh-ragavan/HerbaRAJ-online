@@ -1,21 +1,176 @@
 @import "tailwindcss";
 
-@theme {
+:root {
+  --herba-deep: #0F2A1D;
+  --herba-dark-surface: #223D2B;
+  --herba-primary: #375534;
+  --herba-secondary: #6B9071;
+  --herba-muted-on-dark: #AEC3B0;
+  --herba-soft-tint: #E3EED4;
+  --herba-canvas: #F2F6EE;
+  --herba-border: #C9D8C7;
+  --herba-muted-text: #4A6650;
+  --herba-on-dark: #F5F9EF;
+  --herba-accent-pop: #D97757;
+
+  --herba-shell-grad: linear-gradient(135deg, #0F2A1D 0%, #1E3828 55%, #375534 100%);
+  --herba-nav-grad: linear-gradient(180deg, #0F2A1D 0%, #1E3828 65%, #375534 100%);
+  --herba-hero-grad: linear-gradient(135deg, #0F2A1D 0%, #375534 52%, #6B9071 100%);
+  --herba-coach-grad: linear-gradient(180deg, #375534 0%, #1A3323 100%);
+  --herba-command-grad: linear-gradient(90deg, #0F2A1D 0%, #1D3827 55%, #375534 100%);
+  --herba-hero-card-grad: linear-gradient(90deg, #0F2A1D 0%, #375534 50%, #6B9071 100%);
+  --herba-active-nav-grad: linear-gradient(90deg, #375534 0%, #6B9071 100%);
+  --herba-btn-grad: linear-gradient(90deg, #AEC3B0 0%, #E3EED4 100%);
+  --herba-scroll-thumb: rgba(107, 144, 113, 0.35);
+  --herba-scroll-thumb-hover: rgba(107, 144, 113, 0.6);
+}
+
+/* 1. Mint & Coral — Seafoam & Sun */
+:root[data-theme="mint_coral"] {
+  --herba-deep: #1E3A36;
+  --herba-dark-surface: #294D47;
+  --herba-primary: #D93D42;
+  --herba-secondary: #5C998C;
+  --herba-muted-on-dark: #B6D4CB;
+  --herba-soft-tint: #FFF0C4;
+  --herba-canvas: #F3F8F5;
+  --herba-border: #C5DBD4;
+  --herba-muted-text: #476A63;
+  --herba-on-dark: #FFFDF7;
+  --herba-accent-pop: #EE4A4D;
+
+  --herba-shell-grad: linear-gradient(135deg, #1A3330 0%, #264A45 58%, #3B6B63 100%);
+  --herba-nav-grad: linear-gradient(180deg, #1A3330 0%, #244640 65%, #35635B 100%);
+  --herba-hero-grad: linear-gradient(135deg, #1E3A36 0%, #366960 54%, #C94649 100%);
+  --herba-coach-grad: linear-gradient(180deg, #2E5A53 0%, #1A3330 100%);
+  --herba-command-grad: linear-gradient(90deg, #1A3330 0%, #294F49 58%, #3C6D64 100%);
+  --herba-hero-card-grad: linear-gradient(90deg, #1E3A36 0%, #396D64 52%, #D9484B 100%);
+  --herba-active-nav-grad: linear-gradient(90deg, #D93D42 0%, #EC7A53 100%);
+  --herba-btn-grad: linear-gradient(90deg, #C7E3CD 0%, #FFCF69 100%);
+  --herba-scroll-thumb: rgba(92, 153, 140, 0.38);
+  --herba-scroll-thumb-hover: rgba(217, 61, 66, 0.58);
+}
+
+/* 2. Sunset Coast — Amber & Lagoon */
+:root[data-theme="sunset_coast"] {
+  --herba-deep: #163740;
+  --herba-dark-surface: #214B56;
+  --herba-primary: #C45815;
+  --herba-secondary: #3995A2;
+  --herba-muted-on-dark: #B2D9DF;
+  --herba-soft-tint: #FDEAC0;
+  --herba-canvas: #FBF8F1;
+  --herba-border: #DFD5C0;
+  --herba-muted-text: #4F686E;
+  --herba-on-dark: #FFFDF8;
+  --herba-accent-pop: #D86A22;
+
+  --herba-shell-grad: linear-gradient(135deg, #132F37 0%, #1F4954 58%, #2E6A77 100%);
+  --herba-nav-grad: linear-gradient(180deg, #132F37 0%, #1D4550 65%, #2B6370 100%);
+  --herba-hero-grad: linear-gradient(135deg, #163740 0%, #2C6773 50%, #C8601C 100%);
+  --herba-coach-grad: linear-gradient(180deg, #275865 0%, #14323A 100%);
+  --herba-command-grad: linear-gradient(90deg, #132F37 0%, #204C58 55%, #306D7A 100%);
+  --herba-hero-card-grad: linear-gradient(90deg, #163740 0%, #2C6874 52%, #D46C24 100%);
+  --herba-active-nav-grad: linear-gradient(90deg, #C45815 0%, #E58D27 100%);
+  --herba-btn-grad: linear-gradient(90deg, #FDE59B 0%, #9CE0E8 100%);
+  --herba-scroll-thumb: rgba(57, 149, 162, 0.38);
+  --herba-scroll-thumb-hover: rgba(196, 88, 21, 0.6);
+}
+
+/* 3. Midnight Ember — Navy & Vermilion */
+:root[data-theme="midnight_ember"] {
+  --herba-deep: #0D2134;
+  --herba-dark-surface: #223648;
+  --herba-primary: #D43E1E;
+  --herba-secondary: #314957;
+  --herba-muted-on-dark: #A9BECB;
+  --herba-soft-tint: #FFE2D9;
+  --herba-canvas: #F3F6F9;
+  --herba-border: #CBD5DF;
+  --herba-muted-text: #465B6B;
+  --herba-on-dark: #F8FAFC;
+  --herba-accent-pop: #EE4B28;
+
+  --herba-shell-grad: linear-gradient(135deg, #0D2134 0%, #1B3042 58%, #314957 100%);
+  --herba-nav-grad: linear-gradient(180deg, #0D2134 0%, #1A2F41 65%, #2D4554 100%);
+  --herba-hero-grad: linear-gradient(135deg, #0D2134 0%, #263E50 56%, #C94022 100%);
+  --herba-coach-grad: linear-gradient(180deg, #273E50 0%, #0F2336 100%);
+  --herba-command-grad: linear-gradient(90deg, #0D2134 0%, #1E3446 55%, #314957 100%);
+  --herba-hero-card-grad: linear-gradient(90deg, #0D2134 0%, #274052 52%, #D94424 100%);
+  --herba-active-nav-grad: linear-gradient(90deg, #D43E1E 0%, #EE5B36 100%);
+  --herba-btn-grad: linear-gradient(90deg, #FFD3C6 0%, #FFEAE3 100%);
+  --herba-scroll-thumb: rgba(49, 73, 87, 0.38);
+  --herba-scroll-thumb-hover: rgba(212, 62, 30, 0.6);
+}
+
+/* 4. Peach & Oat — Blush & Linen */
+:root[data-theme="peach_oat"] {
+  --herba-deep: #3D302A;
+  --herba-dark-surface: #52423A;
+  --herba-primary: #8C5E4A;
+  --herba-secondary: #B49A86;
+  --herba-muted-on-dark: #DFCFC5;
+  --herba-soft-tint: #F7E1D8;
+  --herba-canvas: #FAF5F2;
+  --herba-border: #DDD0C4;
+  --herba-muted-text: #6D5B52;
+  --herba-on-dark: #FFF9F6;
+  --herba-accent-pop: #C57A63;
+
+  --herba-shell-grad: linear-gradient(135deg, #352924 0%, #4E3E37 58%, #6D584E 100%);
+  --herba-nav-grad: linear-gradient(180deg, #352924 0%, #4C3C35 65%, #69544B 100%);
+  --herba-hero-grad: linear-gradient(135deg, #3D302A 0%, #6D5449 56%, #A87E6B 100%);
+  --herba-coach-grad: linear-gradient(180deg, #624D43 0%, #382C26 100%);
+  --herba-command-grad: linear-gradient(90deg, #352924 0%, #4E3E37 55%, #6D584E 100%);
+  --herba-hero-card-grad: linear-gradient(90deg, #3D302A 0%, #6F5549 52%, #A67E6C 100%);
+  --herba-active-nav-grad: linear-gradient(90deg, #8C5E4A 0%, #B4836E 100%);
+  --herba-btn-grad: linear-gradient(90deg, #F2D6C8 0%, #FCEBF0 100%);
+  --herba-scroll-thumb: rgba(140, 94, 74, 0.35);
+  --herba-scroll-thumb-hover: rgba(140, 94, 74, 0.6);
+}
+
+/* 5. Obsidian Crimson — Noir & Rose */
+:root[data-theme="obsidian_crimson"] {
+  --herba-deep: #121114;
+  --herba-dark-surface: #231F22;
+  --herba-primary: #A63638;
+  --herba-secondary: #C86B70;
+  --herba-muted-on-dark: #D5C5C8;
+  --herba-soft-tint: #F4DCE0;
+  --herba-canvas: #F5F4F5;
+  --herba-border: #D9D3D6;
+  --herba-muted-text: #594D51;
+  --herba-on-dark: #FAFAFB;
+  --herba-accent-pop: #B44242;
+
+  --herba-shell-grad: linear-gradient(135deg, #09090B 0%, #1C1719 58%, #341E22 100%);
+  --herba-nav-grad: linear-gradient(180deg, #09090B 0%, #1A1517 65%, #301B1F 100%);
+  --herba-hero-grad: linear-gradient(135deg, #0C0B0E 0%, #4E2226 55%, #A63638 100%);
+  --herba-coach-grad: linear-gradient(180deg, #351E22 0%, #110F12 100%);
+  --herba-command-grad: linear-gradient(90deg, #09090B 0%, #20181A 55%, #3A2024 100%);
+  --herba-hero-card-grad: linear-gradient(90deg, #0C0B0E 0%, #522327 52%, #B03C3E 100%);
+  --herba-active-nav-grad: linear-gradient(90deg, #9E3335 0%, #C85C62 100%);
+  --herba-btn-grad: linear-gradient(90deg, #E6A9AE 0%, #F4DCE0 100%);
+  --herba-scroll-thumb: rgba(166, 54, 56, 0.35);
+  --herba-scroll-thumb-hover: rgba(166, 54, 56, 0.62);
+}
+
+@theme inline {
   --font-display: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
   --font-sans: "DM Sans", system-ui, -apple-system, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 
-  --color-deep-forest: #0F2A1D;
-  --color-dark-surface: #223D2B;
-  --color-rich-moss: #375534;
-  --color-sage-pine: #6B9071;
-  --color-mist-sage: #AEC3B0;
-  --color-botanical-cream: #E3EED4;
-  --color-inner-page: #F2F6EE;
-  --color-soft-border: #C9D8C7;
-  --color-muted-text: #4A6650;
-  --color-light-text: #F5F9EF;
-  --color-attn-coral: #D97757;
+  --color-deep-forest: var(--herba-deep);
+  --color-dark-surface: var(--herba-dark-surface);
+  --color-rich-moss: var(--herba-primary);
+  --color-sage-pine: var(--herba-secondary);
+  --color-mist-sage: var(--herba-muted-on-dark);
+  --color-botanical-cream: var(--herba-soft-tint);
+  --color-inner-page: var(--herba-canvas);
+  --color-soft-border: var(--herba-border);
+  --color-muted-text: var(--herba-muted-text);
+  --color-light-text: var(--herba-on-dark);
+  --color-attn-coral: var(--herba-accent-pop);
 }
 
 @layer base {
@@ -33,42 +188,42 @@
 }
 
 .herba-shell-bg {
-  background: linear-gradient(135deg, #0F2A1D 0%, #1E3828 55%, #375534 100%);
+  background: var(--herba-shell-grad);
 }
 
 .herba-nav-rail {
-  background: linear-gradient(180deg, #0F2A1D 0%, #1E3828 65%, #375534 100%);
+  background: var(--herba-nav-grad);
 }
 
 .herba-hero-shell {
-  background: linear-gradient(135deg, #0F2A1D 0%, #375534 52%, #6B9071 100%);
+  background: var(--herba-hero-grad);
 }
 
 .herba-coach-panel {
-  background: linear-gradient(180deg, #375534 0%, #1A3323 100%);
+  background: var(--herba-coach-grad);
 }
 
 .herba-command-bar {
-  background: linear-gradient(90deg, #0F2A1D 0%, #1D3827 55%, #375534 100%);
+  background: var(--herba-command-grad);
 }
 
 .herba-gradient-hero-card {
-  background: linear-gradient(90deg, #0F2A1D 0%, #375534 50%, #6B9071 100%);
+  background: var(--herba-hero-card-grad);
 }
 
 .herba-active-nav {
-  background: linear-gradient(90deg, #375534 0%, #6B9071 100%);
+  background: var(--herba-active-nav-grad);
 }
 
 .herba-gradient-btn {
-  background: linear-gradient(90deg, #AEC3B0 0%, #E3EED4 100%);
+  background: var(--herba-btn-grad);
 }
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }
 
-/* Custom botanical scrollbars */
+/* Custom theme-aware scrollbars */
 ::-webkit-scrollbar {
   width: 7px;
   height: 7px;
@@ -79,12 +234,12 @@
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(107, 144, 113, 0.35);
+  background: var(--herba-scroll-thumb);
   border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(107, 144, 113, 0.6);
+  background: var(--herba-scroll-thumb-hover);
 }
 
 .no-scrollbar::-webkit-scrollbar {

@@ -232,7 +232,7 @@ export const CoachSignInScreen: React.FC<CoachSignInScreenProps> = ({
 
   const displayError = localError || error;
   const inputClass =
-    'w-full rounded-xl border border-[#C9D8C7] bg-white pl-9 pr-3.5 py-2.5 text-sm text-[#0F2A1D] placeholder:text-[#4A6650]/60 focus:outline-none focus:border-[#375534]';
+    'w-full rounded-xl border border-soft-border bg-white pl-9 pr-3.5 py-2.5 text-sm text-deep-forest placeholder:text-muted-text/60 focus:outline-none focus:border-rich-moss';
 
   // Step 2 of Sign-Up: Full Coach Record & Account Setup page (account created ONLY on submit)
   if (verifiedSignupKey) {
@@ -242,17 +242,17 @@ export const CoachSignInScreen: React.FC<CoachSignInScreenProps> = ({
       <div className="min-h-[100dvh] w-screen herba-shell-bg flex items-center justify-center p-4 sm:p-6 overflow-y-auto">
         <form
           onSubmit={handleCreateEmailAccount}
-          className="max-w-xl w-full rounded-[22px] bg-[#F2F6EE] text-[#0F2A1D] border border-[#C9D8C7] p-5 sm:p-7 shadow-2xl space-y-4 my-auto"
+          className="max-w-xl w-full rounded-[22px] bg-inner-page text-deep-forest border border-soft-border p-5 sm:p-7 shadow-2xl space-y-4 my-auto"
         >
           {/* Header */}
-          <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#C9D8C7]">
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-soft-border">
             <div className="flex items-center gap-2.5">
               <HerbaBrandMark size={34} />
               <div>
-                <h1 className="text-lg font-extrabold text-[#0F2A1D] leading-tight">
+                <h1 className="text-lg font-extrabold text-deep-forest leading-tight">
                   Coach Record &amp; Account Setup
                 </h1>
-                <p className="text-xs text-[#4A6650]">
+                <p className="text-xs text-muted-text">
                   Enter your studio details below to create your account and open HerbaRAJ Home.
                 </p>
               </div>
@@ -264,7 +264,7 @@ export const CoachSignInScreen: React.FC<CoachSignInScreenProps> = ({
                 setVerifiedSignupKey(null);
                 setRegError(null);
               }}
-              className="inline-flex items-center gap-1 text-xs font-bold text-[#4A6650] hover:text-[#0F2A1D] cursor-pointer"
+              className="inline-flex items-center gap-1 text-xs font-bold text-muted-text hover:text-deep-forest cursor-pointer"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
               Back
@@ -272,9 +272,9 @@ export const CoachSignInScreen: React.FC<CoachSignInScreenProps> = ({
           </div>
 
           {/* Verified Activation Key Badge */}
-          <div className="rounded-xl bg-[#E3EED4] border border-[#6B9071] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
-            <div className="inline-flex items-center gap-2 font-bold text-[#0F2A1D]">
-              <CheckCircle2 className="w-4 h-4 text-[#375534] shrink-0" />
+          <div className="rounded-xl bg-botanical-cream border border-sage-pine px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="inline-flex items-center gap-2 font-bold text-deep-forest">
+              <CheckCircle2 className="w-4 h-4 text-rich-moss shrink-0" />
               <span>
                 Activation Key Verified:{' '}
                 <span className="font-mono tracking-wider">{verifiedSignupKey.code}</span>
@@ -283,8 +283,8 @@ export const CoachSignInScreen: React.FC<CoachSignInScreenProps> = ({
             <span
               className={`inline-flex items-center gap-1 rounded-lg px-2 py-0.5 text-[11px] font-bold ${
                 verifiedSignupKey.role === 'admin'
-                  ? 'bg-[#0F2A1D] text-[#E3EED4]'
-                  : 'bg-white text-[#375534] border border-[#C9D8C7]'
+                  ? 'bg-deep-forest text-botanical-cream'
+                  : 'bg-white text-rich-moss border border-soft-border'
               }`}
             >
               {verifiedSignupKey.role === 'admin' ? (
@@ -306,23 +306,23 @@ export const CoachSignInScreen: React.FC<CoachSignInScreenProps> = ({
 
           {/* Section 1: Coach Record Details */}
           <div className="space-y-3">
-            <div className="text-[11px] font-extrabold uppercase tracking-wider text-[#375534]">
+            <div className="text-[11px] font-extrabold uppercase tracking-wider text-rich-moss">
               1. Coach Record Details
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-bold text-[#0F2A1D] mb-1">Coach Name *</label>
+                <label className="block text-xs font-bold text-deep-forest mb-1">Coach Name *</label>
                 <input
                   required
                   maxLength={120}
                   value={coachName}
                   onChange={(e) => setCoachName(e.target.value)}
                   placeholder="e.g., Coach Ugesh"
-                  className="w-full rounded-xl border border-[#C9D8C7] bg-white px-3 py-2 text-sm text-[#0F2A1D] focus:outline-none focus:border-[#375534]"
+                  className="w-full rounded-xl border border-soft-border bg-white px-3 py-2 text-sm text-deep-forest focus:outline-none focus:border-rich-moss"
                 />
               </div>
               <div>
-                <label className="block text-xs font-bold text-[#0F2A1D] mb-1">
+                <label className="block text-xs font-bold text-deep-forest mb-1">
                   Studio / Business Name
                 </label>
                 <input
@@ -330,25 +330,25 @@ export const CoachSignInScreen: React.FC<CoachSignInScreenProps> = ({
                   value={businessName}
                   onChange={(e) => setBusinessName(e.target.value)}
                   placeholder="e.g., HerbaRAJ Wellness Club"
-                  className="w-full rounded-xl border border-[#C9D8C7] bg-white px-3 py-2 text-sm text-[#0F2A1D] focus:outline-none focus:border-[#375534]"
+                  className="w-full rounded-xl border border-soft-border bg-white px-3 py-2 text-sm text-deep-forest focus:outline-none focus:border-rich-moss"
                 />
               </div>
               <div>
-                <label className="block text-xs font-bold text-[#0F2A1D] mb-1">Phone Number</label>
+                <label className="block text-xs font-bold text-deep-forest mb-1">Phone Number</label>
                 <input
                   maxLength={40}
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
                   placeholder="+91 98400 00000"
-                  className="w-full rounded-xl border border-[#C9D8C7] bg-white px-3 py-2 text-sm text-[#0F2A1D] focus:outline-none focus:border-[#375534]"
+                  className="w-full rounded-xl border border-soft-border bg-white px-3 py-2 text-sm text-deep-forest focus:outline-none focus:border-rich-moss"
                 />
               </div>
               <div>
-                <label className="block text-xs font-bold text-[#0F2A1D] mb-1">Units</label>
+                <label className="block text-xs font-bold text-deep-forest mb-1">Units</label>
                 <select
                   value={preferredUnits}
                   onChange={(e) => setPreferredUnits(e.target.value as 'metric' | 'imperial')}
-                  className="w-full rounded-xl border border-[#C9D8C7] bg-white px-3 py-2 text-sm text-[#0F2A1D] focus:outline-none focus:border-[#375534]"
+                  className="w-full rounded-xl border border-soft-border bg-white px-3 py-2 text-sm text-deep-forest focus:outline-none focus:border-rich-moss"
                 >
                   <option value="metric">Metric (kg, cm)</option>
                   <option value="imperial">Imperial (lb, in)</option>
@@ -357,13 +357,13 @@ export const CoachSignInScreen: React.FC<CoachSignInScreenProps> = ({
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-[#0F2A1D] mb-1">
+              <label className="block text-xs font-bold text-deep-forest mb-1">
                 Preferred Coaching Language
               </label>
               <select
                 value={preferredLanguage}
                 onChange={(e) => setPreferredLanguage(e.target.value)}
-                className="w-full rounded-xl border border-[#C9D8C7] bg-white px-3 py-2 text-sm text-[#0F2A1D] focus:outline-none focus:border-[#375534]"
+                className="w-full rounded-xl border border-soft-border bg-white px-3 py-2 text-sm text-deep-forest focus:outline-none focus:border-rich-moss"
               >
                 <option value="en-IN">English (India)</option>
                 <option value="en-US">English (US)</option>
@@ -373,7 +373,7 @@ export const CoachSignInScreen: React.FC<CoachSignInScreenProps> = ({
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-[#0F2A1D] mb-1">
+              <label className="block text-xs font-bold text-deep-forest mb-1">
                 Herba Memory Note (Optional)
               </label>
               <textarea
@@ -382,18 +382,18 @@ export const CoachSignInScreen: React.FC<CoachSignInScreenProps> = ({
                 value={styleNotes}
                 onChange={(e) => setStyleNotes(e.target.value)}
                 placeholder="e.g., Greet me warmly, focus on India Herbalife products (Afresh, Shakemate, Formula 1), keep check-in tips actionable."
-                className="w-full rounded-xl border border-[#C9D8C7] bg-white px-3 py-2 text-xs text-[#0F2A1D] focus:outline-none focus:border-[#375534]"
+                className="w-full rounded-xl border border-soft-border bg-white px-3 py-2 text-xs text-deep-forest focus:outline-none focus:border-rich-moss"
               />
             </div>
 
-            <label className="flex items-start gap-2.5 rounded-xl bg-white border border-[#C9D8C7] p-3 cursor-pointer">
+            <label className="flex items-start gap-2.5 rounded-xl bg-white border border-soft-border p-3 cursor-pointer">
               <input
                 type="checkbox"
                 checked={seedSampleData}
                 onChange={(e) => setSeedSampleData(e.target.checked)}
-                className="mt-0.5 accent-[#375534]"
+                className="mt-0.5 accent-rich-moss"
               />
-              <span className="text-xs text-[#0F2A1D] leading-relaxed">
+              <span className="text-xs text-deep-forest leading-relaxed">
                 <span className="font-bold">Include 3 starter sample customers</span> (Suganthi, Ravi
                 Kumar, Priya Nair) so I can explore progress charts and reports right away.
               </span>
@@ -401,15 +401,15 @@ export const CoachSignInScreen: React.FC<CoachSignInScreenProps> = ({
           </div>
 
           {/* Section 2: Login Credentials */}
-          <div className="space-y-3 pt-2 border-t border-[#C9D8C7]">
-            <div className="text-[11px] font-extrabold uppercase tracking-wider text-[#375534]">
+          <div className="space-y-3 pt-2 border-t border-soft-border">
+            <div className="text-[11px] font-extrabold uppercase tracking-wider text-rich-moss">
               2. Create Your Login
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-[#0F2A1D] mb-1">Email Address *</label>
+              <label className="block text-xs font-bold text-deep-forest mb-1">Email Address *</label>
               <div className="relative">
-                <Mail className="w-4 h-4 text-[#4A6650] absolute left-3 top-1/2 -translate-y-1/2" />
+                <Mail className="w-4 h-4 text-muted-text absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   type="email"
                   required
@@ -424,9 +424,9 @@ export const CoachSignInScreen: React.FC<CoachSignInScreenProps> = ({
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-bold text-[#0F2A1D] mb-1">Password *</label>
+                <label className="block text-xs font-bold text-deep-forest mb-1">Password *</label>
                 <div className="relative">
-                  <Lock className="w-4 h-4 text-[#4A6650] absolute left-3 top-1/2 -translate-y-1/2" />
+                  <Lock className="w-4 h-4 text-muted-text absolute left-3 top-1/2 -translate-y-1/2" />
                   <input
                     type={regShowPassword ? 'text' : 'password'}
                     required
@@ -440,7 +440,7 @@ export const CoachSignInScreen: React.FC<CoachSignInScreenProps> = ({
                   <button
                     type="button"
                     onClick={() => setRegShowPassword((prev) => !prev)}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-[#4A6650] hover:text-[#0F2A1D] cursor-pointer"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-muted-text hover:text-deep-forest cursor-pointer"
                     aria-label={regShowPassword ? 'Hide password' : 'Show password'}
                   >
                     {regShowPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -449,11 +449,11 @@ export const CoachSignInScreen: React.FC<CoachSignInScreenProps> = ({
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-[#0F2A1D] mb-1">
+                <label className="block text-xs font-bold text-deep-forest mb-1">
                   Confirm Password *
                 </label>
                 <div className="relative">
-                  <Lock className="w-4 h-4 text-[#4A6650] absolute left-3 top-1/2 -translate-y-1/2" />
+                  <Lock className="w-4 h-4 text-muted-text absolute left-3 top-1/2 -translate-y-1/2" />
                   <input
                     type={regShowPassword ? 'text' : 'password'}
                     required
@@ -471,7 +471,7 @@ export const CoachSignInScreen: React.FC<CoachSignInScreenProps> = ({
             <button
               type="submit"
               disabled={busy}
-              className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#375534] px-4 py-3 text-sm font-bold text-[#F5F9EF] hover:bg-[#0F2A1D] disabled:opacity-60 transition-colors shadow-sm cursor-pointer"
+              className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-rich-moss px-4 py-3 text-sm font-bold text-light-text hover:bg-deep-forest disabled:opacity-60 transition-colors shadow-sm cursor-pointer"
             >
               {regSubmitting === 'email' ? (
                 <>
@@ -487,18 +487,18 @@ export const CoachSignInScreen: React.FC<CoachSignInScreenProps> = ({
             </button>
 
             <div className="relative flex items-center py-0.5">
-              <div className="flex-grow border-t border-[#C9D8C7]" />
-              <span className="mx-3 text-[11px] font-semibold uppercase tracking-wider text-[#4A6650]">
+              <div className="flex-grow border-t border-soft-border" />
+              <span className="mx-3 text-[11px] font-semibold uppercase tracking-wider text-muted-text">
                 or create account with
               </span>
-              <div className="flex-grow border-t border-[#C9D8C7]" />
+              <div className="flex-grow border-t border-soft-border" />
             </div>
 
             <button
               type="button"
               disabled={busy}
               onClick={() => void handleCreateGoogleAccount()}
-              className="w-full inline-flex items-center justify-center gap-2.5 rounded-xl border border-[#C9D8C7] bg-white px-4 py-2.5 text-sm font-bold text-[#0F2A1D] hover:bg-[#E3EED4]/60 disabled:opacity-60 transition-colors shadow-xs cursor-pointer"
+              className="w-full inline-flex items-center justify-center gap-2.5 rounded-xl border border-soft-border bg-white px-4 py-2.5 text-sm font-bold text-deep-forest hover:bg-botanical-cream/60 disabled:opacity-60 transition-colors shadow-xs cursor-pointer"
             >
               {regSubmitting === 'google' ? (
                 <>
@@ -536,55 +536,55 @@ export const CoachSignInScreen: React.FC<CoachSignInScreenProps> = ({
   }
 
   return (
-    <div className="min-h-screen w-screen herba-shell-bg flex items-center justify-center p-4 sm:p-6 text-[#F5F9EF]">
-      <div className="max-w-4xl w-full grid grid-cols-1 md:grid-cols-12 rounded-[24px] overflow-hidden border border-[#AEC3B0]/20 bg-[#122D20]/90 shadow-2xl">
+    <div className="min-h-screen w-screen herba-shell-bg flex items-center justify-center p-4 sm:p-6 text-light-text">
+      <div className="max-w-4xl w-full grid grid-cols-1 md:grid-cols-12 rounded-[24px] overflow-hidden border border-mist-sage/20 bg-deep-forest/90 shadow-2xl">
         {/* Left Brand & Benefits Column */}
-        <div className="md:col-span-6 p-7 sm:p-9 flex flex-col justify-between bg-gradient-to-br from-[#0F2A1D] via-[#173A28] to-[#234B35]">
+        <div className="md:col-span-6 p-7 sm:p-9 flex flex-col justify-between bg-gradient-to-br from-deep-forest via-dark-surface to-rich-moss">
           <div className="space-y-6">
             <div className="flex items-center gap-3">
               <HerbaBrandMark size={42} />
               <div>
-                <div className="text-xl font-extrabold tracking-tight text-[#F5F9EF]">HerbaRAJ</div>
-                <div className="text-xs text-[#AEC3B0]">Wellness Coaching Workspace &amp; AI Partner</div>
+                <div className="text-xl font-extrabold tracking-tight text-light-text">HerbaRAJ</div>
+                <div className="text-xs text-mist-sage">Wellness Coaching Workspace &amp; AI Partner</div>
               </div>
             </div>
 
             <div className="space-y-2.5">
-              <h1 className="text-2xl sm:text-3xl font-extrabold leading-tight text-[#F5F9EF]">
+              <h1 className="text-2xl sm:text-3xl font-extrabold leading-tight text-light-text">
                 Private Cloud Memory for Your Wellness Practice
               </h1>
-              <p className="text-sm text-[#C9D8C7] leading-relaxed">
+              <p className="text-sm text-soft-border leading-relaxed">
                 Sign in with Email &amp; Password or Google to load your coach profile, your customers&apos;
                 body composition records, follow-ups, and Herba&apos;s conversation memory from Firebase.
               </p>
             </div>
 
             <div className="space-y-3 pt-1">
-              <div className="flex items-start gap-3 rounded-xl bg-[#0F2A1D]/60 border border-[#AEC3B0]/15 p-3">
-                <Brain className="w-4 h-4 text-[#E3EED4] mt-0.5 shrink-0" />
+              <div className="flex items-start gap-3 rounded-xl bg-deep-forest/60 border border-mist-sage/15 p-3">
+                <Brain className="w-4 h-4 text-botanical-cream mt-0.5 shrink-0" />
                 <div>
-                  <div className="text-xs font-bold text-[#F5F9EF]">Continuous Herba Memory</div>
-                  <div className="text-[11px] text-[#AEC3B0] mt-0.5">
+                  <div className="text-xs font-bold text-light-text">Continuous Herba Memory</div>
+                  <div className="text-[11px] text-mist-sage mt-0.5">
                     Remembers your previous chats, preferred language, voice, and coaching notes automatically.
                   </div>
                 </div>
               </div>
 
-              <div className="flex items-start gap-3 rounded-xl bg-[#0F2A1D]/60 border border-[#AEC3B0]/15 p-3">
-                <Cloud className="w-4 h-4 text-[#E3EED4] mt-0.5 shrink-0" />
+              <div className="flex items-start gap-3 rounded-xl bg-deep-forest/60 border border-mist-sage/15 p-3">
+                <Cloud className="w-4 h-4 text-botanical-cream mt-0.5 shrink-0" />
                 <div>
-                  <div className="text-xs font-bold text-[#F5F9EF]">Coach-Scoped Cloud Fetch</div>
-                  <div className="text-[11px] text-[#AEC3B0] mt-0.5">
+                  <div className="text-xs font-bold text-light-text">Coach-Scoped Cloud Fetch</div>
+                  <div className="text-[11px] text-mist-sage mt-0.5">
                     After login, only your studio details and your own customers, scans, follow-ups, and reports are loaded.
                   </div>
                 </div>
               </div>
 
-              <div className="flex items-start gap-3 rounded-xl bg-[#0F2A1D]/60 border border-[#AEC3B0]/15 p-3">
-                <ShieldCheck className="w-4 h-4 text-[#E3EED4] mt-0.5 shrink-0" />
+              <div className="flex items-start gap-3 rounded-xl bg-deep-forest/60 border border-mist-sage/15 p-3">
+                <ShieldCheck className="w-4 h-4 text-botanical-cream mt-0.5 shrink-0" />
                 <div>
-                  <div className="text-xs font-bold text-[#F5F9EF]">Coach-Isolated Privacy</div>
-                  <div className="text-[11px] text-[#AEC3B0] mt-0.5">
+                  <div className="text-xs font-bold text-light-text">Coach-Isolated Privacy</div>
+                  <div className="text-[11px] text-mist-sage mt-0.5">
                     Every record is locked strictly to your coach account with Firestore security rules.
                   </div>
                 </div>
@@ -592,16 +592,16 @@ export const CoachSignInScreen: React.FC<CoachSignInScreenProps> = ({
             </div>
           </div>
 
-          <div className="text-[11px] text-[#AEC3B0]/75 pt-6">
+          <div className="text-[11px] text-mist-sage/75 pt-6">
             Powered by Gemini Live Voice &amp; Verified Herbalife Product Catalog + Fitness Manual
           </div>
         </div>
 
         {/* Right Sign-In / Activation Key Sign-Up Column */}
-        <div className="md:col-span-6 bg-[#F2F6EE] text-[#0F2A1D] p-7 sm:p-8 flex flex-col justify-center">
+        <div className="md:col-span-6 bg-inner-page text-deep-forest p-7 sm:p-8 flex flex-col justify-center">
           <div className="space-y-4">
             {/* Mode Switcher */}
-            <div className="grid grid-cols-2 rounded-xl bg-[#E3EED4]/70 p-1 border border-[#C9D8C7]">
+            <div className="grid grid-cols-2 rounded-xl bg-botanical-cream/70 p-1 border border-soft-border">
               <button
                 type="button"
                 onClick={() => {
@@ -611,8 +611,8 @@ export const CoachSignInScreen: React.FC<CoachSignInScreenProps> = ({
                 }}
                 className={`rounded-lg py-2 text-xs font-bold transition-colors cursor-pointer ${
                   authTab === 'signin'
-                    ? 'bg-[#375534] text-[#F5F9EF] shadow-sm'
-                    : 'text-[#4A6650] hover:text-[#0F2A1D]'
+                    ? 'bg-rich-moss text-light-text shadow-sm'
+                    : 'text-muted-text hover:text-deep-forest'
                 }`}
               >
                 Coach Sign In
@@ -626,8 +626,8 @@ export const CoachSignInScreen: React.FC<CoachSignInScreenProps> = ({
                 }}
                 className={`rounded-lg py-2 text-xs font-bold transition-colors cursor-pointer ${
                   authTab === 'signup'
-                    ? 'bg-[#375534] text-[#F5F9EF] shadow-sm'
-                    : 'text-[#4A6650] hover:text-[#0F2A1D]'
+                    ? 'bg-rich-moss text-light-text shadow-sm'
+                    : 'text-muted-text hover:text-deep-forest'
                 }`}
               >
                 New Coach Sign Up
@@ -635,27 +635,27 @@ export const CoachSignInScreen: React.FC<CoachSignInScreenProps> = ({
             </div>
 
             <div>
-              <div className="inline-flex items-center gap-1.5 text-xs font-bold text-[#375534] mb-1">
+              <div className="inline-flex items-center gap-1.5 text-xs font-bold text-rich-moss mb-1">
                 <Sparkles className="w-3.5 h-3.5" />
                 {authTab === 'signin'
                   ? 'Email/Password or Google Sign In'
                   : 'Step 1 of 2 · Activation Key Verification'}
               </div>
-              <h2 className="text-xl font-extrabold text-[#0F2A1D]">
+              <h2 className="text-xl font-extrabold text-deep-forest">
                 {authTab === 'signin' ? 'Welcome Back, Coach' : 'Enter Activation Key PIN'}
               </h2>
             </div>
 
             {infoNotice && (
-              <div className="rounded-xl bg-[#E3EED4] border border-[#6B9071] px-3.5 py-2 text-xs font-medium text-[#0F2A1D] flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4 text-[#375534] shrink-0" />
+              <div className="rounded-xl bg-botanical-cream border border-sage-pine px-3.5 py-2 text-xs font-medium text-deep-forest flex items-center gap-2">
+                <CheckCircle2 className="w-4 h-4 text-rich-moss shrink-0" />
                 <span>{infoNotice}</span>
               </div>
             )}
 
             {resetSentMsg && (
-              <div className="rounded-xl bg-[#E3EED4] border border-[#6B9071] px-3.5 py-2 text-xs font-medium text-[#0F2A1D] flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4 text-[#375534] shrink-0" />
+              <div className="rounded-xl bg-botanical-cream border border-sage-pine px-3.5 py-2 text-xs font-medium text-deep-forest flex items-center gap-2">
+                <CheckCircle2 className="w-4 h-4 text-rich-moss shrink-0" />
                 <span>{resetSentMsg}</span>
               </div>
             )}
@@ -669,13 +669,13 @@ export const CoachSignInScreen: React.FC<CoachSignInScreenProps> = ({
             {authTab === 'signup' ? (
               /* Step 1: Enter 6-char Activation Key PIN -> proceeds to Coach Record page */
               <form onSubmit={handleVerifyKeySubmit} className="space-y-4">
-                <div className="rounded-xl bg-[#E3EED4]/70 border border-[#6B9071]/50 p-4 space-y-2.5">
+                <div className="rounded-xl bg-botanical-cream/70 border border-sage-pine/50 p-4 space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
-                    <label className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#0F2A1D]">
-                      <KeyRound className="w-3.5 h-3.5 text-[#375534]" />
+                    <label className="inline-flex items-center gap-1.5 text-xs font-extrabold text-deep-forest">
+                      <KeyRound className="w-3.5 h-3.5 text-rich-moss" />
                       6-Character Activation Key PIN *
                     </label>
-                    <span className="text-[10px] font-mono font-bold text-[#375534] tabular-nums">
+                    <span className="text-[10px] font-mono font-bold text-rich-moss tabular-nums">
                       {activationKey.length}/6
                     </span>
                   </div>
@@ -688,7 +688,7 @@ export const CoachSignInScreen: React.FC<CoachSignInScreenProps> = ({
                     disabled={verifyingKey || loading}
                     autoFocus
                   />
-                  <p className="text-[11px] text-[#4A6650] leading-relaxed">
+                  <p className="text-[11px] text-muted-text leading-relaxed">
                     Once your key is verified, you&apos;ll enter your coach record details to create your
                     account and open HerbaRAJ Home.
                   </p>
@@ -697,7 +697,7 @@ export const CoachSignInScreen: React.FC<CoachSignInScreenProps> = ({
                 <button
                   type="submit"
                   disabled={verifyingKey || loading || activationKey.length !== 6}
-                  className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#375534] px-4 py-3 text-sm font-bold text-[#F5F9EF] hover:bg-[#0F2A1D] disabled:opacity-55 transition-colors shadow-sm cursor-pointer"
+                  className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-rich-moss px-4 py-3 text-sm font-bold text-light-text hover:bg-deep-forest disabled:opacity-55 transition-colors shadow-sm cursor-pointer"
                 >
                   {verifyingKey ? (
                     <>
@@ -717,9 +717,9 @@ export const CoachSignInScreen: React.FC<CoachSignInScreenProps> = ({
               <>
                 <form onSubmit={handleSignInSubmit} className="space-y-3">
                   <div>
-                    <label className="block text-xs font-bold text-[#0F2A1D] mb-1">Email Address</label>
+                    <label className="block text-xs font-bold text-deep-forest mb-1">Email Address</label>
                     <div className="relative">
-                      <Mail className="w-4 h-4 text-[#4A6650] absolute left-3 top-1/2 -translate-y-1/2" />
+                      <Mail className="w-4 h-4 text-muted-text absolute left-3 top-1/2 -translate-y-1/2" />
                       <input
                         type="email"
                         required
@@ -734,18 +734,18 @@ export const CoachSignInScreen: React.FC<CoachSignInScreenProps> = ({
 
                   <div>
                     <div className="flex items-center justify-between mb-1">
-                      <label className="block text-xs font-bold text-[#0F2A1D]">Password</label>
+                      <label className="block text-xs font-bold text-deep-forest">Password</label>
                       <button
                         type="button"
                         disabled={loading}
                         onClick={() => void handleForgotPassword()}
-                        className="text-[11px] font-semibold text-[#375534] hover:underline cursor-pointer"
+                        className="text-[11px] font-semibold text-rich-moss hover:underline cursor-pointer"
                       >
                         Forgot password?
                       </button>
                     </div>
                     <div className="relative">
-                      <Lock className="w-4 h-4 text-[#4A6650] absolute left-3 top-1/2 -translate-y-1/2" />
+                      <Lock className="w-4 h-4 text-muted-text absolute left-3 top-1/2 -translate-y-1/2" />
                       <input
                         type={showPassword ? 'text' : 'password'}
                         required
@@ -759,7 +759,7 @@ export const CoachSignInScreen: React.FC<CoachSignInScreenProps> = ({
                       <button
                         type="button"
                         onClick={() => setShowPassword((prev) => !prev)}
-                        className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-[#4A6650] hover:text-[#0F2A1D] cursor-pointer"
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-muted-text hover:text-deep-forest cursor-pointer"
                         aria-label={showPassword ? 'Hide password' : 'Show password'}
                       >
                         {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -770,7 +770,7 @@ export const CoachSignInScreen: React.FC<CoachSignInScreenProps> = ({
                   <button
                     type="submit"
                     disabled={loading}
-                    className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#375534] px-4 py-2.5 text-sm font-bold text-[#F5F9EF] hover:bg-[#0F2A1D] disabled:opacity-60 transition-colors shadow-sm cursor-pointer"
+                    className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-rich-moss px-4 py-2.5 text-sm font-bold text-light-text hover:bg-deep-forest disabled:opacity-60 transition-colors shadow-sm cursor-pointer"
                   >
                     {loading ? (
                       <>
@@ -788,11 +788,11 @@ export const CoachSignInScreen: React.FC<CoachSignInScreenProps> = ({
 
                 {/* Divider */}
                 <div className="relative flex items-center py-0.5">
-                  <div className="flex-grow border-t border-[#C9D8C7]" />
-                  <span className="mx-3 text-[11px] font-semibold uppercase tracking-wider text-[#4A6650]">
+                  <div className="flex-grow border-t border-soft-border" />
+                  <span className="mx-3 text-[11px] font-semibold uppercase tracking-wider text-muted-text">
                     or continue with
                   </span>
-                  <div className="flex-grow border-t border-[#C9D8C7]" />
+                  <div className="flex-grow border-t border-soft-border" />
                 </div>
 
                 {/* Google Provider Button */}
@@ -804,7 +804,7 @@ export const CoachSignInScreen: React.FC<CoachSignInScreenProps> = ({
                     setResetSentMsg(null);
                     void onSignInWithGoogle();
                   }}
-                  className="w-full inline-flex items-center justify-center gap-2.5 rounded-xl border border-[#C9D8C7] bg-white px-4 py-2.5 text-sm font-bold text-[#0F2A1D] hover:bg-[#E3EED4]/60 disabled:opacity-60 transition-colors shadow-xs cursor-pointer"
+                  className="w-full inline-flex items-center justify-center gap-2.5 rounded-xl border border-soft-border bg-white px-4 py-2.5 text-sm font-bold text-deep-forest hover:bg-botanical-cream/60 disabled:opacity-60 transition-colors shadow-xs cursor-pointer"
                 >
                   <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
                     <path
@@ -829,7 +829,7 @@ export const CoachSignInScreen: React.FC<CoachSignInScreenProps> = ({
               </>
             )}
 
-            <p className="text-[11px] text-[#4A6650] leading-relaxed text-center">
+            <p className="text-[11px] text-muted-text leading-relaxed text-center">
               Your login stays saved in this browser until you click Sign Out or Switch Account in Settings.
             </p>
 
@@ -838,7 +838,7 @@ export const CoachSignInScreen: React.FC<CoachSignInScreenProps> = ({
                 <button
                   type="button"
                   onClick={onBackTo404}
-                  className="text-[11px] font-semibold text-[#4A6650] hover:text-[#0F2A1D] underline cursor-pointer"
+                  className="text-[11px] font-semibold text-muted-text hover:text-deep-forest underline cursor-pointer"
                 >
                   Back to 404 screen
                 </button>
@@ -915,20 +915,20 @@ export const CoachSignupOnboarding: React.FC<CoachSignupOnboardingProps> = ({
     <div className="min-h-screen w-screen herba-shell-bg flex items-center justify-center p-4 sm:p-6">
       <form
         onSubmit={handleSubmit}
-        className="max-w-lg w-full rounded-[22px] bg-[#F2F6EE] text-[#0F2A1D] border border-[#C9D8C7] p-6 sm:p-7 shadow-2xl space-y-4"
+        className="max-w-lg w-full rounded-[22px] bg-inner-page text-deep-forest border border-soft-border p-6 sm:p-7 shadow-2xl space-y-4"
       >
-        <div className="flex items-center justify-between gap-2 pb-3 border-b border-[#C9D8C7]">
+        <div className="flex items-center justify-between gap-2 pb-3 border-b border-soft-border">
           <div className="flex items-center gap-2.5">
             <HerbaBrandMark size={34} />
             <div>
-              <h1 className="text-lg font-extrabold text-[#0F2A1D]">Complete Coach Registration</h1>
-              <p className="text-xs text-[#4A6650]">{initialProfile.email}</p>
+              <h1 className="text-lg font-extrabold text-deep-forest">Complete Coach Registration</h1>
+              <p className="text-xs text-muted-text">{initialProfile.email}</p>
             </div>
           </div>
           <button
             type="button"
             onClick={() => void onSignOut()}
-            className="text-xs font-semibold text-[#4A6650] hover:text-[#0F2A1D] cursor-pointer"
+            className="text-xs font-semibold text-muted-text hover:text-deep-forest cursor-pointer"
           >
             Switch Account
           </button>
@@ -942,42 +942,42 @@ export const CoachSignupOnboarding: React.FC<CoachSignupOnboardingProps> = ({
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
-            <label className="block text-xs font-bold text-[#0F2A1D] mb-1">Coach Name *</label>
+            <label className="block text-xs font-bold text-deep-forest mb-1">Coach Name *</label>
             <input
               required
               maxLength={120}
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="e.g., Coach Ugesh"
-              className="w-full rounded-xl border border-[#C9D8C7] bg-white px-3 py-2 text-sm text-[#0F2A1D]"
+              className="w-full rounded-xl border border-soft-border bg-white px-3 py-2 text-sm text-deep-forest"
             />
           </div>
           <div>
-            <label className="block text-xs font-bold text-[#0F2A1D] mb-1">Studio / Business Name</label>
+            <label className="block text-xs font-bold text-deep-forest mb-1">Studio / Business Name</label>
             <input
               maxLength={160}
               value={businessName}
               onChange={(e) => setBusinessName(e.target.value)}
               placeholder="e.g., HerbaRAJ Wellness Club"
-              className="w-full rounded-xl border border-[#C9D8C7] bg-white px-3 py-2 text-sm text-[#0F2A1D]"
+              className="w-full rounded-xl border border-soft-border bg-white px-3 py-2 text-sm text-deep-forest"
             />
           </div>
           <div>
-            <label className="block text-xs font-bold text-[#0F2A1D] mb-1">Phone Number</label>
+            <label className="block text-xs font-bold text-deep-forest mb-1">Phone Number</label>
             <input
               maxLength={40}
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
               placeholder="+91 98400 00000"
-              className="w-full rounded-xl border border-[#C9D8C7] bg-white px-3 py-2 text-sm text-[#0F2A1D]"
+              className="w-full rounded-xl border border-soft-border bg-white px-3 py-2 text-sm text-deep-forest"
             />
           </div>
           <div>
-            <label className="block text-xs font-bold text-[#0F2A1D] mb-1">Units</label>
+            <label className="block text-xs font-bold text-deep-forest mb-1">Units</label>
             <select
               value={preferredUnits}
               onChange={(e) => setPreferredUnits(e.target.value as 'metric' | 'imperial')}
-              className="w-full rounded-xl border border-[#C9D8C7] bg-white px-3 py-2 text-sm text-[#0F2A1D]"
+              className="w-full rounded-xl border border-soft-border bg-white px-3 py-2 text-sm text-deep-forest"
             >
               <option value="metric">Metric (kg, cm)</option>
               <option value="imperial">Imperial (lb, in)</option>
@@ -986,11 +986,11 @@ export const CoachSignupOnboarding: React.FC<CoachSignupOnboardingProps> = ({
         </div>
 
         <div>
-          <label className="block text-xs font-bold text-[#0F2A1D] mb-1">Preferred Coaching Language</label>
+          <label className="block text-xs font-bold text-deep-forest mb-1">Preferred Coaching Language</label>
           <select
             value={preferredLanguage}
             onChange={(e) => setPreferredLanguage(e.target.value)}
-            className="w-full rounded-xl border border-[#C9D8C7] bg-white px-3 py-2 text-sm text-[#0F2A1D]"
+            className="w-full rounded-xl border border-soft-border bg-white px-3 py-2 text-sm text-deep-forest"
           >
             <option value="en-IN">English (India)</option>
             <option value="en-US">English (US)</option>
@@ -1000,7 +1000,7 @@ export const CoachSignupOnboarding: React.FC<CoachSignupOnboardingProps> = ({
         </div>
 
         <div>
-          <label className="block text-xs font-bold text-[#0F2A1D] mb-1">
+          <label className="block text-xs font-bold text-deep-forest mb-1">
             Herba Memory Note (Optional)
           </label>
           <textarea
@@ -1009,18 +1009,18 @@ export const CoachSignupOnboarding: React.FC<CoachSignupOnboardingProps> = ({
             value={styleNotes}
             onChange={(e) => setStyleNotes(e.target.value)}
             placeholder="e.g., Greet me warmly, focus on India Herbalife products (Afresh, Shakemate, Formula 1), keep check-in tips actionable."
-            className="w-full rounded-xl border border-[#C9D8C7] bg-white px-3 py-2 text-xs text-[#0F2A1D]"
+            className="w-full rounded-xl border border-soft-border bg-white px-3 py-2 text-xs text-deep-forest"
           />
         </div>
 
-        <label className="flex items-start gap-2.5 rounded-xl bg-white border border-[#C9D8C7] p-3 cursor-pointer">
+        <label className="flex items-start gap-2.5 rounded-xl bg-white border border-soft-border p-3 cursor-pointer">
           <input
             type="checkbox"
             checked={seedSampleData}
             onChange={(e) => setSeedSampleData(e.target.checked)}
-            className="mt-0.5 accent-[#375534]"
+            className="mt-0.5 accent-rich-moss"
           />
-          <span className="text-xs text-[#0F2A1D] leading-relaxed">
+          <span className="text-xs text-deep-forest leading-relaxed">
             <span className="font-bold">Include 3 starter sample customers</span> (Suganthi, Ravi Kumar, Priya Nair) so I can test progress charts and reports right away.
           </span>
         </label>
@@ -1028,7 +1028,7 @@ export const CoachSignupOnboarding: React.FC<CoachSignupOnboardingProps> = ({
         <button
           type="submit"
           disabled={saving}
-          className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#375534] px-4 py-3 text-sm font-bold text-[#F5F9EF] hover:bg-[#0F2A1D] disabled:opacity-60 transition-colors cursor-pointer"
+          className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-rich-moss px-4 py-3 text-sm font-bold text-light-text hover:bg-deep-forest disabled:opacity-60 transition-colors cursor-pointer"
         >
           {saving ? (
             <>

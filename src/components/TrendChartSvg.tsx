@@ -20,9 +20,9 @@ export const TrendChartSvg: React.FC<TrendChartSvgProps> = ({
 }) => {
   if (points.length < 2) {
     return (
-      <div className="rounded-xl border border-[#C9D8C7] bg-white p-4">
-        <div className="text-xs font-bold text-[#0F2A1D]">{title}</div>
-        <p className="mt-2 text-xs text-[#4A6650]">
+      <div className="rounded-xl border border-soft-border bg-white p-4">
+        <div className="text-xs font-bold text-deep-forest">{title}</div>
+        <p className="mt-2 text-xs text-muted-text">
           Record at least two readings with {title.toLowerCase()} to display a trend line.
         </p>
       </div>
@@ -56,12 +56,12 @@ export const TrendChartSvg: React.FC<TrendChartSvgProps> = ({
   const dirLabel = `${delta > 0 ? '↑' : delta < 0 ? '↓' : '→'} ${Math.abs(delta)} ${unit}`.trim();
 
   return (
-    <div className="rounded-xl border border-[#C9D8C7] bg-white p-3">
+    <div className="rounded-xl border border-soft-border bg-white p-3">
       <div className="mb-1 flex items-center justify-between">
-        <span className="text-xs font-bold text-[#0F2A1D]">
+        <span className="text-xs font-bold text-deep-forest">
           {title} {unit ? `(${unit})` : ''}
         </span>
-        <span className="font-mono text-xs font-semibold text-[#375534] tabular-nums">{dirLabel}</span>
+        <span className="font-mono text-xs font-semibold text-rich-moss tabular-nums">{dirLabel}</span>
       </div>
       <svg viewBox={`0 0 ${width} ${height}`} className="w-full h-auto">
         <line x1={padL} y1={padT} x2={padL} y2={padT + ph} stroke="#C9D8C7" strokeWidth="1" />

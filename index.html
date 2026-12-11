@@ -28,8 +28,27 @@
       href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..700&family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap"
       rel="stylesheet"
     />
+    <script>
+      (function () {
+        try {
+          var t = localStorage.getItem('herba_ui_theme_v1');
+          var map = {
+            mint_coral: '#1E3A36',
+            sunset_coast: '#163740',
+            midnight_ember: '#0D2134',
+            peach_oat: '#3D302A',
+            obsidian_crimson: '#121114'
+          };
+          if (t && map[t]) {
+            document.documentElement.setAttribute('data-theme', t);
+            var m = document.querySelector('meta[name="theme-color"]');
+            if (m) m.setAttribute('content', map[t]);
+          }
+        } catch (e) {}
+      })();
+    </script>
   </head>
-  <body class="bg-[#0F2A1D] text-[#F5F9EF] antialiased selection:bg-[#E3EED4] selection:text-[#0F2A1D]">
+  <body class="bg-deep-forest text-light-text antialiased selection:bg-botanical-cream selection:text-deep-forest">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

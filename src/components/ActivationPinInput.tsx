@@ -130,9 +130,9 @@ export const ActivationPinInput: React.FC<ActivationPinInputProps> = ({
             onFocus={(e) => e.currentTarget.select()}
             className={`${boxClass} rounded-xl border text-center font-mono font-extrabold uppercase transition-all focus:outline-none ${
               ch
-                ? 'border-[#375534] bg-white text-[#0F2A1D] shadow-xs'
-                : 'border-[#6B9071]/70 bg-white/90 text-[#0F2A1D] placeholder:text-[#4A6650]/35'
-            } focus:border-[#0F2A1D] focus:ring-2 focus:ring-[#375534]/20 disabled:opacity-55`}
+                ? 'border-rich-moss bg-white text-deep-forest shadow-xs'
+                : 'border-sage-pine/70 bg-white/90 text-deep-forest placeholder:text-muted-text/35'
+            } focus:border-deep-forest focus:ring-2 focus:ring-rich-moss/20 disabled:opacity-55`}
           />
         );
       })}

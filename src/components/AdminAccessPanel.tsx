@@ -74,13 +74,13 @@ export const AccountAccessSettingsCard: React.FC<AccountAccessSettingsCardProps>
   };
 
   return (
-    <section className="rounded-2xl bg-white border border-[#C9D8C7] p-5 space-y-4">
+    <section className="rounded-2xl bg-white border border-soft-border p-5 space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <KeyRound className="w-4 h-4 text-[#375534]" />
+          <KeyRound className="w-4 h-4 text-rich-moss" />
           <div>
-            <h2 className="text-base font-bold text-[#0F2A1D]">Account Activation &amp; Access Role</h2>
-            <p className="text-xs text-[#4A6650]">
+            <h2 className="text-base font-bold text-deep-forest">Account Activation &amp; Access Role</h2>
+            <p className="text-xs text-muted-text">
               Shows your current HerbaRAJ license status and lets you enter an activation or upgrade key.
             </p>
           </div>
@@ -93,8 +93,8 @@ export const AccountAccessSettingsCard: React.FC<AccountAccessSettingsCardProps>
           <span
             className={`inline-flex items-center gap-1 rounded-xl px-3 py-1 text-xs font-bold border ${
               isAdminUser
-                ? 'bg-[#0F2A1D] text-[#E3EED4] border-[#0F2A1D]'
-                : 'bg-[#F2F6EE] text-[#0F2A1D] border-[#C9D8C7]'
+                ? 'bg-deep-forest text-botanical-cream border-deep-forest'
+                : 'bg-inner-page text-deep-forest border-soft-border'
             }`}
           >
             {isAdminUser ? <Crown className="w-3.5 h-3.5" /> : <Shield className="w-3.5 h-3.5" />}
@@ -103,23 +103,23 @@ export const AccountAccessSettingsCard: React.FC<AccountAccessSettingsCardProps>
         </div>
       </div>
 
-      <div className="rounded-xl bg-[#F2F6EE] border border-[#C9D8C7] px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+      <div className="rounded-xl bg-inner-page border border-soft-border px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
         <div>
-          <span className="text-[#4A6650]">Activation Key Used: </span>
-          <span className="font-mono font-bold text-[#0F2A1D] tracking-wider">
+          <span className="text-muted-text">Activation Key Used: </span>
+          <span className="font-mono font-bold text-deep-forest tracking-wider">
             {userAccess?.activationKey || (isAdminUser ? 'BOOTSTRAP' : '—')}
           </span>
         </div>
         {userAccess?.activatedAtIso && (
-          <div className="text-[#4A6650] tabular-nums">
+          <div className="text-muted-text tabular-nums">
             Activated {new Date(userAccess.activatedAtIso).toLocaleDateString()}
           </div>
         )}
       </div>
 
       {notice && (
-        <div className="rounded-xl bg-[#E3EED4] border border-[#6B9071] px-3.5 py-2 text-xs font-semibold text-[#0F2A1D] flex items-center gap-2">
-          <CheckCircle2 className="w-4 h-4 text-[#375534] shrink-0" />
+        <div className="rounded-xl bg-botanical-cream border border-sage-pine px-3.5 py-2 text-xs font-semibold text-deep-forest flex items-center gap-2">
+          <CheckCircle2 className="w-4 h-4 text-rich-moss shrink-0" />
           <span>{notice}</span>
         </div>
       )}
@@ -133,7 +133,7 @@ export const AccountAccessSettingsCard: React.FC<AccountAccessSettingsCardProps>
 
       <form onSubmit={handleApplyKey} className="flex flex-wrap items-end gap-2.5">
         <div className="flex-1 min-w-[200px]">
-          <label className="block text-xs font-semibold text-[#4A6650] mb-1">
+          <label className="block text-xs font-semibold text-muted-text mb-1">
             Enter 6-Character Activation / Upgrade Key
           </label>
           <input
@@ -146,13 +146,13 @@ export const AccountAccessSettingsCard: React.FC<AccountAccessSettingsCardProps>
               setError(null);
             }}
             placeholder="e.g. UG3010"
-            className="w-full rounded-xl border border-[#C9D8C7] bg-white px-3.5 py-2 text-sm font-mono font-bold tracking-[0.2em] uppercase text-[#0F2A1D] focus:outline-none focus:border-[#375534]"
+            className="w-full rounded-xl border border-soft-border bg-white px-3.5 py-2 text-sm font-mono font-bold tracking-[0.2em] uppercase text-deep-forest focus:outline-none focus:border-rich-moss"
           />
         </div>
         <button
           type="submit"
           disabled={busy || upgradeKey.length !== 6}
-          className="inline-flex items-center gap-1.5 rounded-xl bg-[#375534] px-4 py-2.5 text-xs font-bold text-[#F5F9EF] hover:bg-[#0F2A1D] disabled:opacity-50 cursor-pointer"
+          className="inline-flex items-center gap-1.5 rounded-xl bg-rich-moss px-4 py-2.5 text-xs font-bold text-light-text hover:bg-deep-forest disabled:opacity-50 cursor-pointer"
         >
           {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <KeyRound className="w-3.5 h-3.5" />}
           Apply Key
@@ -383,30 +383,30 @@ export const AdminAccessManagerCard: React.FC<AdminAccessManagerCardProps> = ({
   return (
     <section
       id="admin-access-control"
-      className="rounded-2xl bg-white border-2 border-[#375534]/35 p-5 space-y-4 shadow-xs"
+      className="rounded-2xl bg-white border-2 border-rich-moss/35 p-5 space-y-4 shadow-xs"
     >
       {/* Header + Sub-Tab Switcher */}
-      <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#E3EED4]">
+      <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-botanical-cream">
         <div className="flex items-center gap-2.5">
-          <div className="h-9 w-9 rounded-xl bg-[#0F2A1D] text-[#E3EED4] flex items-center justify-center shrink-0">
+          <div className="h-9 w-9 rounded-xl bg-deep-forest text-botanical-cream flex items-center justify-center shrink-0">
             <Shield className="w-4 h-4" />
           </div>
           <div>
-            <h2 className="text-base font-extrabold text-[#0F2A1D]">Admin Access Control</h2>
-            <p className="text-xs text-[#4A6650]">
+            <h2 className="text-base font-extrabold text-deep-forest">Admin Access Control</h2>
+            <p className="text-xs text-muted-text">
               View all HerbaRAJ users, enable or disable access instantly, manage roles, and control activation keys.
             </p>
           </div>
         </div>
 
-        <div className="inline-flex rounded-xl bg-[#F2F6EE] border border-[#C9D8C7] p-1">
+        <div className="inline-flex rounded-xl bg-inner-page border border-soft-border p-1">
           <button
             type="button"
             onClick={() => setTab('users')}
             className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition-colors cursor-pointer ${
               tab === 'users'
-                ? 'bg-[#375534] text-[#F5F9EF] shadow-xs'
-                : 'text-[#4A6650] hover:text-[#0F2A1D]'
+                ? 'bg-rich-moss text-light-text shadow-xs'
+                : 'text-muted-text hover:text-deep-forest'
             }`}
           >
             <Users className="w-3.5 h-3.5" />
@@ -417,8 +417,8 @@ export const AdminAccessManagerCard: React.FC<AdminAccessManagerCardProps> = ({
             onClick={() => setTab('keys')}
             className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition-colors cursor-pointer ${
               tab === 'keys'
-                ? 'bg-[#375534] text-[#F5F9EF] shadow-xs'
-                : 'text-[#4A6650] hover:text-[#0F2A1D]'
+                ? 'bg-rich-moss text-light-text shadow-xs'
+                : 'text-muted-text hover:text-deep-forest'
             }`}
           >
             <KeyRound className="w-3.5 h-3.5" />
@@ -428,8 +428,8 @@ export const AdminAccessManagerCard: React.FC<AdminAccessManagerCardProps> = ({
       </div>
 
       {bannerSuccess && (
-        <div className="rounded-xl bg-[#E3EED4] border border-[#6B9071] px-3.5 py-2 text-xs font-semibold text-[#0F2A1D] flex items-center gap-2">
-          <CheckCircle2 className="w-4 h-4 text-[#375534] shrink-0" />
+        <div className="rounded-xl bg-botanical-cream border border-sage-pine px-3.5 py-2 text-xs font-semibold text-deep-forest flex items-center gap-2">
+          <CheckCircle2 className="w-4 h-4 text-rich-moss shrink-0" />
           <span>{bannerSuccess}</span>
         </div>
       )}
@@ -446,12 +446,12 @@ export const AdminAccessManagerCard: React.FC<AdminAccessManagerCardProps> = ({
         <div className="space-y-4">
           <form
             onSubmit={handleCreateKey}
-            className="rounded-xl bg-[#F2F6EE] border border-[#C9D8C7] p-3.5 space-y-3"
+            className="rounded-xl bg-inner-page border border-soft-border p-3.5 space-y-3"
           >
-            <div className="text-xs font-extrabold text-[#0F2A1D]">Create New 6-Character Key</div>
+            <div className="text-xs font-extrabold text-deep-forest">Create New 6-Character Key</div>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
               <div>
-                <label className="block text-[11px] font-semibold text-[#4A6650] mb-1">
+                <label className="block text-[11px] font-semibold text-muted-text mb-1">
                   6-Char Code *
                 </label>
                 <div className="flex gap-1.5">
@@ -463,13 +463,13 @@ export const AdminAccessManagerCard: React.FC<AdminAccessManagerCardProps> = ({
                     value={newCode}
                     onChange={(e) => setNewCode(normalizeActivationKey(e.target.value))}
                     placeholder="COACH1"
-                    className="w-full min-w-0 rounded-xl border border-[#C9D8C7] bg-white px-3 py-2 text-xs font-mono font-bold tracking-[0.18em] uppercase text-[#0F2A1D] focus:outline-none focus:border-[#375534]"
+                    className="w-full min-w-0 rounded-xl border border-soft-border bg-white px-3 py-2 text-xs font-mono font-bold tracking-[0.18em] uppercase text-deep-forest focus:outline-none focus:border-rich-moss"
                   />
                   <button
                     type="button"
                     onClick={() => setNewCode(generateRandomKeyCode())}
                     title="Generate random 6-character key"
-                    className="shrink-0 rounded-xl border border-[#C9D8C7] bg-white px-2.5 py-2 text-[#375534] hover:bg-[#E3EED4] cursor-pointer"
+                    className="shrink-0 rounded-xl border border-soft-border bg-white px-2.5 py-2 text-rich-moss hover:bg-botanical-cream cursor-pointer"
                   >
                     <Shuffle className="w-3.5 h-3.5" />
                   </button>
@@ -477,13 +477,13 @@ export const AdminAccessManagerCard: React.FC<AdminAccessManagerCardProps> = ({
               </div>
 
               <div>
-                <label className="block text-[11px] font-semibold text-[#4A6650] mb-1">
+                <label className="block text-[11px] font-semibold text-muted-text mb-1">
                   Role Granted
                 </label>
                 <select
                   value={newRole}
                   onChange={(e) => setNewRole(e.target.value as UserRole)}
-                  className="w-full rounded-xl border border-[#C9D8C7] bg-white px-3 py-2 text-xs font-semibold text-[#0F2A1D] focus:outline-none focus:border-[#375534]"
+                  className="w-full rounded-xl border border-soft-border bg-white px-3 py-2 text-xs font-semibold text-deep-forest focus:outline-none focus:border-rich-moss"
                 >
                   <option value="coach">Coach (Standard Access)</option>
                   <option value="admin">Admin (Full Control)</option>
@@ -491,7 +491,7 @@ export const AdminAccessManagerCard: React.FC<AdminAccessManagerCardProps> = ({
               </div>
 
               <div>
-                <label className="block text-[11px] font-semibold text-[#4A6650] mb-1">
+                <label className="block text-[11px] font-semibold text-muted-text mb-1">
                   Label / Cohort Note
                 </label>
                 <input
@@ -500,12 +500,12 @@ export const AdminAccessManagerCard: React.FC<AdminAccessManagerCardProps> = ({
                   value={newLabel}
                   onChange={(e) => setNewLabel(e.target.value)}
                   placeholder="e.g., Paid Batch 1"
-                  className="w-full rounded-xl border border-[#C9D8C7] bg-white px-3 py-2 text-xs text-[#0F2A1D] focus:outline-none focus:border-[#375534]"
+                  className="w-full rounded-xl border border-soft-border bg-white px-3 py-2 text-xs text-deep-forest focus:outline-none focus:border-rich-moss"
                 />
               </div>
 
               <div>
-                <label className="block text-[11px] font-semibold text-[#4A6650] mb-1">
+                <label className="block text-[11px] font-semibold text-muted-text mb-1">
                   Max Uses (blank = ∞)
                 </label>
                 <input
@@ -515,7 +515,7 @@ export const AdminAccessManagerCard: React.FC<AdminAccessManagerCardProps> = ({
                   value={newMaxUses}
                   onChange={(e) => setNewMaxUses(e.target.value)}
                   placeholder="Unlimited"
-                  className="w-full rounded-xl border border-[#C9D8C7] bg-white px-3 py-2 text-xs text-[#0F2A1D] tabular-nums focus:outline-none focus:border-[#375534]"
+                  className="w-full rounded-xl border border-soft-border bg-white px-3 py-2 text-xs text-deep-forest tabular-nums focus:outline-none focus:border-rich-moss"
                 />
               </div>
             </div>
@@ -524,7 +524,7 @@ export const AdminAccessManagerCard: React.FC<AdminAccessManagerCardProps> = ({
               <button
                 type="submit"
                 disabled={creatingKey || newCode.length !== 6}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-[#375534] px-4 py-2 text-xs font-bold text-[#F5F9EF] hover:bg-[#0F2A1D] disabled:opacity-50 cursor-pointer"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-rich-moss px-4 py-2 text-xs font-bold text-light-text hover:bg-deep-forest disabled:opacity-50 cursor-pointer"
               >
                 {creatingKey ? (
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -537,12 +537,12 @@ export const AdminAccessManagerCard: React.FC<AdminAccessManagerCardProps> = ({
           </form>
 
           {loadingKeys ? (
-            <div className="flex items-center justify-center gap-2 py-6 text-xs text-[#4A6650]">
+            <div className="flex items-center justify-center gap-2 py-6 text-xs text-muted-text">
               <Loader2 className="w-4 h-4 animate-spin" />
               Loading activation keys...
             </div>
           ) : keys.length === 0 ? (
-            <div className="text-xs text-[#4A6650] text-center py-6">
+            <div className="text-xs text-muted-text text-center py-6">
               No activation keys found yet.
             </div>
           ) : (
@@ -555,19 +555,19 @@ export const AdminAccessManagerCard: React.FC<AdminAccessManagerCardProps> = ({
                     key={item.code}
                     className={`rounded-xl border p-3 flex flex-wrap items-center justify-between gap-3 transition-colors ${
                       item.active && !exhausted
-                        ? 'bg-white border-[#C9D8C7]'
-                        : 'bg-[#F2F6EE]/60 border-[#C9D8C7]/70 opacity-80'
+                        ? 'bg-white border-soft-border'
+                        : 'bg-inner-page/60 border-soft-border/70 opacity-80'
                     }`}
                   >
                     <div className="flex flex-wrap items-center gap-2.5 min-w-0">
-                      <span className="inline-flex items-center gap-1.5 rounded-lg bg-[#0F2A1D] text-[#E3EED4] px-2.5 py-1 text-xs font-mono font-extrabold tracking-[0.18em]">
+                      <span className="inline-flex items-center gap-1.5 rounded-lg bg-deep-forest text-botanical-cream px-2.5 py-1 text-xs font-mono font-extrabold tracking-[0.18em]">
                         {item.code}
                       </span>
                       <button
                         type="button"
                         onClick={() => void handleCopyKey(item.code)}
                         title="Copy key"
-                        className="inline-flex items-center gap-1 rounded-lg border border-[#C9D8C7] bg-[#F2F6EE] px-2 py-1 text-[11px] font-semibold text-[#0F2A1D] hover:bg-[#E3EED4] cursor-pointer"
+                        className="inline-flex items-center gap-1 rounded-lg border border-soft-border bg-inner-page px-2 py-1 text-[11px] font-semibold text-deep-forest hover:bg-botanical-cream cursor-pointer"
                       >
                         {copiedCode === item.code ? (
                           <>
@@ -586,19 +586,19 @@ export const AdminAccessManagerCard: React.FC<AdminAccessManagerCardProps> = ({
                         className={`rounded-lg px-2 py-0.5 text-[11px] font-bold ${
                           item.role === 'admin'
                             ? 'bg-amber-100 text-amber-900 border border-amber-300'
-                            : 'bg-[#E3EED4] text-[#0F2A1D] border border-[#C9D8C7]'
+                            : 'bg-botanical-cream text-deep-forest border border-soft-border'
                         }`}
                       >
                         {item.role === 'admin' ? 'Admin' : 'Coach'}
                       </span>
 
                       {item.label && (
-                        <span className="text-xs font-medium text-[#0F2A1D] truncate max-w-[180px]">
+                        <span className="text-xs font-medium text-deep-forest truncate max-w-[180px]">
                           {item.label}
                         </span>
                       )}
 
-                      <span className="text-[11px] text-[#4A6650] tabular-nums">
+                      <span className="text-[11px] text-muted-text tabular-nums">
                         {item.maxUses !== null
                           ? `${item.usedCount} / ${item.maxUses} uses`
                           : `Used ${item.usedCount}× · Reusable`}
@@ -637,7 +637,7 @@ export const AdminAccessManagerCard: React.FC<AdminAccessManagerCardProps> = ({
                           <button
                             type="button"
                             onClick={() => setConfirmDeleteCode(null)}
-                            className="rounded-lg border border-[#C9D8C7] bg-white px-2 py-1.5 text-[11px] font-semibold text-[#4A6650] cursor-pointer"
+                            className="rounded-lg border border-soft-border bg-white px-2 py-1.5 text-[11px] font-semibold text-muted-text cursor-pointer"
                           >
                             Cancel
                           </button>
@@ -648,7 +648,7 @@ export const AdminAccessManagerCard: React.FC<AdminAccessManagerCardProps> = ({
                           disabled={isBusy}
                           onClick={() => setConfirmDeleteCode(item.code)}
                           title="Delete key"
-                          className="p-1.5 rounded-lg border border-[#C9D8C7] text-[#4A6650] hover:text-red-700 hover:border-red-200 hover:bg-red-50 cursor-pointer"
+                          className="p-1.5 rounded-lg border border-soft-border text-muted-text hover:text-red-700 hover:border-red-200 hover:bg-red-50 cursor-pointer"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -667,11 +667,11 @@ export const AdminAccessManagerCard: React.FC<AdminAccessManagerCardProps> = ({
         <div className="space-y-3">
           {/* Quick Summary Strip */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-            <div className="rounded-xl bg-[#F2F6EE] border border-[#C9D8C7] px-3 py-2">
-              <div className="text-[10px] font-bold uppercase tracking-wider text-[#4A6650]">
+            <div className="rounded-xl bg-inner-page border border-soft-border px-3 py-2">
+              <div className="text-[10px] font-bold uppercase tracking-wider text-muted-text">
                 Total Users
               </div>
-              <div className="text-base font-extrabold text-[#0F2A1D] tabular-nums">
+              <div className="text-base font-extrabold text-deep-forest tabular-nums">
                 {userCounts.total}
               </div>
             </div>
@@ -703,17 +703,17 @@ export const AdminAccessManagerCard: React.FC<AdminAccessManagerCardProps> = ({
 
           <div className="flex flex-wrap items-center gap-2">
             <div className="relative flex-1 min-w-[180px]">
-              <Search className="w-3.5 h-3.5 text-[#4A6650] absolute left-3 top-1/2 -translate-y-1/2" />
+              <Search className="w-3.5 h-3.5 text-muted-text absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
                 value={userSearch}
                 onChange={(e) => setUserSearch(e.target.value)}
                 placeholder="Search by name, email, business, or key..."
-                className="w-full rounded-xl border border-[#C9D8C7] bg-[#F2F6EE]/60 pl-8 pr-3 py-2 text-xs text-[#0F2A1D] focus:outline-none focus:border-[#375534]"
+                className="w-full rounded-xl border border-soft-border bg-inner-page/60 pl-8 pr-3 py-2 text-xs text-deep-forest focus:outline-none focus:border-rich-moss"
               />
             </div>
 
-            <div className="inline-flex flex-wrap rounded-xl bg-[#F2F6EE] border border-[#C9D8C7] p-0.5">
+            <div className="inline-flex flex-wrap rounded-xl bg-inner-page border border-soft-border p-0.5">
               {(
                 [
                   { id: 'all', label: `All (${userCounts.total})` },
@@ -728,8 +728,8 @@ export const AdminAccessManagerCard: React.FC<AdminAccessManagerCardProps> = ({
                   onClick={() => setStatusFilter(item.id)}
                   className={`rounded-lg px-2.5 py-1.5 text-[11px] font-bold transition-colors cursor-pointer ${
                     statusFilter === item.id
-                      ? 'bg-[#375534] text-[#F5F9EF]'
-                      : 'text-[#4A6650] hover:text-[#0F2A1D]'
+                      ? 'bg-rich-moss text-light-text'
+                      : 'text-muted-text hover:text-deep-forest'
                   }`}
                 >
                   {item.label}
@@ -739,12 +739,12 @@ export const AdminAccessManagerCard: React.FC<AdminAccessManagerCardProps> = ({
           </div>
 
           {loadingUsers ? (
-            <div className="flex items-center justify-center gap-2 py-6 text-xs text-[#4A6650]">
+            <div className="flex items-center justify-center gap-2 py-6 text-xs text-muted-text">
               <Loader2 className="w-4 h-4 animate-spin" />
               Loading all users...
             </div>
           ) : filteredUsers.length === 0 ? (
-            <div className="text-xs text-[#4A6650] text-center py-6">
+            <div className="text-xs text-muted-text text-center py-6">
               No users match the current filter.
             </div>
           ) : (
@@ -771,29 +771,29 @@ export const AdminAccessManagerCard: React.FC<AdminAccessManagerCardProps> = ({
                         ? 'bg-red-50/55 border-red-200'
                         : isPending
                         ? 'bg-amber-50/40 border-amber-200'
-                        : 'bg-white border-[#C9D8C7]'
+                        : 'bg-white border-soft-border'
                     }`}
                   >
                     <div className="min-w-0 space-y-0.5 flex-1">
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="text-xs font-extrabold text-[#0F2A1D] truncate max-w-[190px]">
+                        <span className="text-xs font-extrabold text-deep-forest truncate max-w-[190px]">
                           {u.displayName || 'Coach'}
                         </span>
                         {u.businessName && (
-                          <span className="text-[11px] font-medium text-[#4A6650] truncate max-w-[150px]">
+                          <span className="text-[11px] font-medium text-muted-text truncate max-w-[150px]">
                             · {u.businessName}
                           </span>
                         )}
                         {isSelf && (
-                          <span className="rounded bg-[#E3EED4] px-1.5 py-0.5 text-[10px] font-bold text-[#375534]">
+                          <span className="rounded bg-botanical-cream px-1.5 py-0.5 text-[10px] font-bold text-rich-moss">
                             You
                           </span>
                         )}
                         <span
                           className={`rounded-md px-1.5 py-0.5 text-[10px] font-bold ${
                             u.role === 'admin'
-                              ? 'bg-[#0F2A1D] text-[#E3EED4]'
-                              : 'bg-[#F2F6EE] text-[#4A6650] border border-[#C9D8C7]'
+                              ? 'bg-deep-forest text-botanical-cream'
+                              : 'bg-inner-page text-muted-text border border-soft-border'
                           }`}
                         >
                           {u.role === 'admin' ? 'Admin' : 'Coach'}
@@ -811,10 +811,10 @@ export const AdminAccessManagerCard: React.FC<AdminAccessManagerCardProps> = ({
                         </span>
                       </div>
 
-                      <div className="text-[11px] text-[#4A6650] flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                      <div className="text-[11px] text-muted-text flex flex-wrap items-center gap-x-2 gap-y-0.5">
                         <span className="truncate max-w-[230px]">{u.email || 'No email'}</span>
                         <span>·</span>
-                        <span className="font-mono font-semibold text-[#0F2A1D]">
+                        <span className="font-mono font-semibold text-deep-forest">
                           Key: {u.activationKey || 'None'}
                         </span>
                         {dateLabel && (
@@ -828,7 +828,7 @@ export const AdminAccessManagerCard: React.FC<AdminAccessManagerCardProps> = ({
 
                     <div className="flex flex-wrap items-center gap-1.5 shrink-0">
                       {locked ? (
-                        <span className="text-[10px] font-semibold text-[#4A6650] px-2">
+                        <span className="text-[10px] font-semibold text-muted-text px-2">
                           {isProtectedBootstrap ? 'Primary Admin' : 'Current Session'}
                         </span>
                       ) : (
@@ -837,7 +837,7 @@ export const AdminAccessManagerCard: React.FC<AdminAccessManagerCardProps> = ({
                             type="button"
                             disabled={isBusy}
                             onClick={() => void handleToggleUserRole(u)}
-                            className="inline-flex items-center gap-1 rounded-lg border border-[#C9D8C7] bg-[#F2F6EE] px-2.5 py-1.5 text-[11px] font-bold text-[#0F2A1D] hover:bg-[#E3EED4] disabled:opacity-50 cursor-pointer"
+                            className="inline-flex items-center gap-1 rounded-lg border border-soft-border bg-inner-page px-2.5 py-1.5 text-[11px] font-bold text-deep-forest hover:bg-botanical-cream disabled:opacity-50 cursor-pointer"
                             title={
                               u.role === 'admin' ? 'Demote to Coach' : 'Promote to Admin'
                             }
@@ -845,7 +845,7 @@ export const AdminAccessManagerCard: React.FC<AdminAccessManagerCardProps> = ({
                             {isBusy ? (
                               <Loader2 className="w-3 h-3 animate-spin" />
                             ) : (
-                              <Crown className="w-3 h-3 text-[#375534]" />
+                              <Crown className="w-3 h-3 text-rich-moss" />
                             )}
                             {u.role === 'admin' ? 'Make Coach' : 'Make Admin'}
                           </button>

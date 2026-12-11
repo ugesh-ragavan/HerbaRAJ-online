@@ -16,6 +16,8 @@ import {
   ArrowLeftRight,
   BookOpen,
   ChevronRight,
+  Palette,
+  Check,
 } from 'lucide-react';
 import type {
   AvatarStyle,
@@ -42,6 +44,12 @@ import {
   setStoredDeviceMicMode,
   type DeviceMicMode,
 } from '../services/voiceEngine';
+import {
+  UI_THEMES,
+  getStoredUiTheme,
+  setStoredUiTheme,
+  type UiThemeId,
+} from '../services/themeService';
 
 interface SettingsPageProps {
   coach: CoachProfile;
@@ -103,6 +111,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   const [showDocs, setShowDocs] = useState(false);
   const [deviceMicMode, setDeviceMicMode] = useState<DeviceMicMode>(() => getStoredDeviceMicMode());
   const [deviceMicId, setDeviceMicId] = useState<string>(() => getStoredDeviceMicId());
+  const [activeTheme, setActiveTheme] = useState<UiThemeId>(() => getStoredUiTheme());
   const [audioInputs, setAudioInputs] = useState<Array<{ deviceId: string; label: string }>>([]);
   const [loadingMics, setLoadingMics] = useState(false);
   const isTvDetected = detectSmartTvBrowser();
@@ -309,26 +318,26 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   };
 
   const inputClass =
-    'w-full rounded-xl border border-[#C9D8C7] bg-white px-3.5 py-2 text-sm text-[#0F2A1D] focus:outline-none focus:border-[#375534]';
+    'w-full rounded-xl border border-soft-border bg-white px-3.5 py-2 text-sm text-deep-forest focus:outline-none focus:border-rich-moss';
 
   if (showDocs) {
     return <DocumentationSubPage onBack={() => setShowDocs(false)} />;
   }
 
   return (
-    <div className="h-full flex flex-col bg-[#F2F6EE] text-[#0F2A1D] rounded-[18px] p-5 sm:p-6 overflow-y-auto space-y-5">
+    <div className="h-full flex flex-col bg-inner-page text-deep-forest rounded-[18px] p-5 sm:p-6 overflow-y-auto space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-extrabold tracking-tight text-[#0F2A1D]">
+          <h1 className="text-2xl font-extrabold tracking-tight text-deep-forest">
             Engine, Usage & Settings
           </h1>
-          <p className="text-xs text-[#4A6650] mt-0.5">
+          <p className="text-xs text-muted-text mt-0.5">
             Configure your coach profile, Gemini Live voice & Tamil language settings, avatar style, and JSON backups.
           </p>
         </div>
         <div className="flex items-center gap-2">
           {savedNotice && (
-            <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#375534]">
+            <span className="inline-flex items-center gap-1.5 text-xs font-bold text-rich-moss">
               <CheckCircle2 className="w-4 h-4" />
               {savedNotice}
             </span>
@@ -344,28 +353,105 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
         onApplyActivationKey={onApplyActivationKey}
       />
 
-      {/* Card 1: Conversation Engine & Voice */}
-      <form onSubmit={handleSavePreferences} className="rounded-2xl bg-white border border-[#C9D8C7] p-5 space-y-4">
+      {/* Appearance & UI Theme */}
+      <section className="rounded-2xl bg-white border border-soft-border p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-base font-bold text-[#0F2A1D]">Conversation Engine & Voice</h2>
-          <span className="text-xs font-semibold text-[#375534]">
+          <div className="flex items-center gap-2">
+            <Palette className="w-4 h-4 text-rich-moss" />
+            <div>
+              <h2 className="text-base font-bold text-deep-forest">Appearance &amp; UI Theme</h2>
+              <p className="text-xs text-muted-text">
+                Choose a color theme for your HerbaRAJ workspace. Changes apply instantly across all pages.
+              </p>
+            </div>
+          </div>
+          <span className="text-xs font-semibold text-rich-moss">
+            {UI_THEMES.find((t) => t.id === activeTheme)?.name || 'Herba Forest'}
+          </span>
+        </div>
+
+        <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-3">
+          {UI_THEMES.map((theme) => {
+            const isSelected = activeTheme === theme.id;
+            return (
+              <button
+                key={theme.id}
+                type="button"
+                aria-pressed={isSelected}
+                onClick={() => {
+                  setActiveTheme(theme.id);
+                  setStoredUiTheme(theme.id);
+                  showNotice(`UI theme switched to ${theme.name}.`);
+                }}
+                className={`group relative rounded-2xl border p-2.5 text-left transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rich-moss ${
+                  isSelected
+                    ? 'border-rich-moss bg-inner-page/75 ring-2 ring-rich-moss/35 shadow-sm'
+                    : 'border-soft-border bg-inner-page/35 hover:bg-inner-page/80 hover:border-sage-pine'
+                }`}
+              >
+                {isSelected && (
+                  <span
+                    className="absolute top-3.5 right-3.5 z-10 h-5 w-5 rounded-full bg-rich-moss text-light-text flex items-center justify-center shadow-sm"
+                    aria-hidden="true"
+                  >
+                    <Check className="w-3 h-3 stroke-[3]" />
+                  </span>
+                )}
+
+                <div className="rounded-xl overflow-hidden border border-black/8 bg-white shadow-2xs">
+                  <div className="flex flex-col">
+                    {theme.stripes.map((hex, idx) => (
+                      <div
+                        key={idx}
+                        className="h-3.5 w-full"
+                        style={{ backgroundColor: hex }}
+                      />
+                    ))}
+                  </div>
+                  <div className="bg-white py-2.5 px-3 flex items-center justify-center">
+                    <div
+                      className="h-3.5 w-full max-w-[82px] rounded-full shadow-inner"
+                      style={{ background: theme.gradientCss }}
+                    />
+                  </div>
+                </div>
+
+                <div className="pt-2.5 px-0.5">
+                  <div className="text-[13px] font-extrabold text-deep-forest leading-tight truncate">
+                    {theme.name}
+                  </div>
+                  <div className="text-[11px] text-muted-text leading-snug mt-0.5 truncate">
+                    {theme.subtitle}
+                  </div>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Card 1: Conversation Engine & Voice */}
+      <form onSubmit={handleSavePreferences} className="rounded-2xl bg-white border border-soft-border p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-base font-bold text-deep-forest">Conversation Engine & Voice</h2>
+          <span className="text-xs font-semibold text-rich-moss">
             Gemini Live (Real-time Cloud Audio + Tools)
           </span>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div>
-            <label className="block text-xs font-semibold text-[#4A6650] mb-1">Active Engine</label>
-            <div className="w-full rounded-xl border border-[#C9D8C7] bg-[#F2F6EE]/80 px-3.5 py-2 text-sm font-semibold text-[#0F2A1D]">
+            <label className="block text-xs font-semibold text-muted-text mb-1">Active Engine</label>
+            <div className="w-full rounded-xl border border-soft-border bg-inner-page/80 px-3.5 py-2 text-sm font-semibold text-deep-forest">
               Gemini Live (Real-time Cloud Audio + Tools)
             </div>
-            <p className="text-[11px] text-[#4A6650] mt-1 leading-snug">
+            <p className="text-[11px] text-muted-text mt-1 leading-snug">
               Default real-time native audio engine for natural Tamil & English voice conversations with instant barge-in interruption.
             </p>
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-[#4A6650] mb-1">
+            <label className="block text-xs font-semibold text-muted-text mb-1">
               Herba Reply Language
             </label>
             <select
@@ -387,13 +473,13 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               <option value="ta-IN">Tamil (தமிழ் — Conversational Tamil Nadu Coach)</option>
               <option value="tanglish">Tanglish (Conversational Tamil + English)</option>
             </select>
-            <p className="text-[11px] text-[#4A6650] mt-1 leading-snug">
+            <p className="text-[11px] text-muted-text mt-1 leading-snug">
               Herba understands both Tamil and English when you speak or type, and always responds strictly in your selected language above.
             </p>
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-[#4A6650] mb-1">
+            <label className="block text-xs font-semibold text-muted-text mb-1">
               Voice Persona (Gemini Live & Neural TTS)
             </label>
             <div className="flex flex-wrap items-center gap-2">
@@ -402,7 +488,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 onChange={(e) =>
                   updateEngineImmediate({ voiceName: e.target.value }, `Voice changed to ${e.target.value}.`)
                 }
-                className="flex-1 min-w-[160px] rounded-xl border border-[#C9D8C7] bg-white px-3.5 py-2 text-sm text-[#0F2A1D] focus:outline-none focus:border-[#375534]"
+                className="flex-1 min-w-[160px] rounded-xl border border-soft-border bg-white px-3.5 py-2 text-sm text-deep-forest focus:outline-none focus:border-rich-moss"
               >
                 <option value="Zephyr">Zephyr (Warm & Calm)</option>
                 <option value="Kore">Kore (Clear & Friendly)</option>
@@ -417,7 +503,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 type="button"
                 disabled={previewingLang !== null}
                 onClick={() => void handlePreview('en-IN')}
-                className="inline-flex items-center gap-1 rounded-xl border border-[#C9D8C7] bg-[#F2F6EE] px-2.5 py-2 text-xs font-bold text-[#0F2A1D] hover:bg-[#E3EED4] disabled:opacity-50 cursor-pointer"
+                className="inline-flex items-center gap-1 rounded-xl border border-soft-border bg-inner-page px-2.5 py-2 text-xs font-bold text-deep-forest hover:bg-botanical-cream disabled:opacity-50 cursor-pointer"
                 title="Hear selected voice in English"
               >
                 {previewingLang === 'en-IN' ? (
@@ -431,7 +517,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 type="button"
                 disabled={previewingLang !== null}
                 onClick={() => void handlePreview('ta-IN')}
-                className="inline-flex items-center gap-1 rounded-xl border border-[#C9D8C7] bg-[#F2F6EE] px-2.5 py-2 text-xs font-bold text-[#0F2A1D] hover:bg-[#E3EED4] disabled:opacity-50 cursor-pointer"
+                className="inline-flex items-center gap-1 rounded-xl border border-soft-border bg-inner-page px-2.5 py-2 text-xs font-bold text-deep-forest hover:bg-botanical-cream disabled:opacity-50 cursor-pointer"
                 title="Hear selected voice in Tamil"
               >
                 {previewingLang === 'ta-IN' ? (
@@ -445,7 +531,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 type="button"
                 disabled={previewingLang !== null}
                 onClick={() => void handlePreview('tanglish')}
-                className="inline-flex items-center gap-1 rounded-xl border border-[#C9D8C7] bg-[#F2F6EE] px-2.5 py-2 text-xs font-bold text-[#0F2A1D] hover:bg-[#E3EED4] disabled:opacity-50 cursor-pointer"
+                className="inline-flex items-center gap-1 rounded-xl border border-soft-border bg-inner-page px-2.5 py-2 text-xs font-bold text-deep-forest hover:bg-botanical-cream disabled:opacity-50 cursor-pointer"
                 title="Hear selected voice in Tanglish"
               >
                 {previewingLang === 'tanglish' ? (
@@ -456,13 +542,13 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 Tanglish
               </button>
             </div>
-            <p className="text-[11px] text-[#4A6650] mt-1">
+            <p className="text-[11px] text-muted-text mt-1">
               Click <strong>Save Preferences</strong> to apply immediately on Home — active Live Voice sessions automatically switch to the new voice.
             </p>
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-[#4A6650] mb-1">Animated Avatar Style</label>
+            <label className="block text-xs font-semibold text-muted-text mb-1">Animated Avatar Style</label>
             <select
               value={engineForm.avatarStyle}
               onChange={(e) =>
@@ -481,7 +567,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-[#4A6650] mb-1">
+            <label className="block text-xs font-semibold text-muted-text mb-1">
               WhatsApp Default Country Code
             </label>
             <div className="flex items-center gap-2">
@@ -501,7 +587,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                     );
                   }
                 }}
-                className="flex-1 rounded-xl border border-[#C9D8C7] bg-white px-3.5 py-2 text-sm text-[#0F2A1D] focus:outline-none focus:border-[#375534]"
+                className="flex-1 rounded-xl border border-soft-border bg-white px-3.5 py-2 text-sm text-deep-forest focus:outline-none focus:border-rich-moss"
               >
                 {COMMON_COUNTRY_CODES.map((c) => (
                   <option key={c.code} value={c.code}>
@@ -535,16 +621,16 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 }}
                 aria-label="Custom country code"
                 placeholder="+91"
-                className="w-20 rounded-xl border border-[#C9D8C7] bg-white px-3 py-2 text-sm font-semibold text-[#0F2A1D] tabular-nums text-center focus:outline-none focus:border-[#375534]"
+                className="w-20 rounded-xl border border-soft-border bg-white px-3 py-2 text-sm font-semibold text-deep-forest tabular-nums text-center focus:outline-none focus:border-rich-moss"
               />
             </div>
-            <p className="text-[11px] text-[#4A6650] mt-1 leading-snug">
+            <p className="text-[11px] text-muted-text mt-1 leading-snug">
               Applied automatically to 10-digit numbers when Herba drafts WhatsApp reminders or reports. Numbers with an explicit + prefix are kept as-is.
             </p>
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-[#4A6650] mb-1">
+            <label className="block text-xs font-semibold text-muted-text mb-1">
               Microphone Input Mode (This Device Only)
             </label>
             <select
@@ -568,7 +654,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               <option value="tv_mic">Standard MIC Input (TV Mode — Disables Phone Call Mode)</option>
               <option value="standard">Call-Mode AEC (Phone / Laptop Default)</option>
             </select>
-            <p className="text-[11px] text-[#4A6650] mt-1 leading-snug">
+            <p className="text-[11px] text-muted-text mt-1 leading-snug">
               {effectiveTvMic
                 ? 'Active: Standard MIC input (avoids Android phone-call mode so TV, USB & Bluetooth mics work cleanly).'
                 : 'Active: Full-duplex Call-Mode AEC for phones & laptops. Switch to TV Mode if this Smart TV browser hides its TV user-agent.'}
@@ -576,7 +662,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-[#4A6650] mb-1">
+            <label className="block text-xs font-semibold text-muted-text mb-1">
               Microphone Device (This Device Only)
             </label>
             <div className="flex items-center gap-2">
@@ -589,7 +675,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                   onDeviceMicConfigChange?.();
                   showNotice('Microphone device updated for this browser.');
                 }}
-                className="flex-1 min-w-0 rounded-xl border border-[#C9D8C7] bg-white px-3.5 py-2 text-sm text-[#0F2A1D] focus:outline-none focus:border-[#375534]"
+                className="flex-1 min-w-0 rounded-xl border border-soft-border bg-white px-3.5 py-2 text-sm text-deep-forest focus:outline-none focus:border-rich-moss"
               >
                 <option value="">System Default Microphone</option>
                 {audioInputs.map((mic) => (
@@ -602,7 +688,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 type="button"
                 disabled={loadingMics}
                 onClick={() => void loadAudioInputDevices(true)}
-                className="inline-flex items-center justify-center rounded-xl border border-[#C9D8C7] bg-[#F2F6EE] px-2.5 py-2 text-xs font-bold text-[#0F2A1D] hover:bg-[#E3EED4] disabled:opacity-50 cursor-pointer shrink-0"
+                className="inline-flex items-center justify-center rounded-xl border border-soft-border bg-inner-page px-2.5 py-2 text-xs font-bold text-deep-forest hover:bg-botanical-cream disabled:opacity-50 cursor-pointer shrink-0"
                 title="Detect connected TV / USB / Bluetooth microphones"
               >
                 {loadingMics ? (
@@ -612,7 +698,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 )}
               </button>
             </div>
-            <p className="text-[11px] text-[#4A6650] mt-1 leading-snug">
+            <p className="text-[11px] text-muted-text mt-1 leading-snug">
               If your Android TV has a USB webcam/mic or Bluetooth mic attached, click Refresh and pick it here. Saved locally on this device only.
             </p>
           </div>
@@ -628,18 +714,18 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                   e.target.checked ? 'Spoken replies enabled.' : 'Spoken replies muted.'
                 )
               }
-              className="h-4 w-4 accent-[#375534]"
+              className="h-4 w-4 accent-rich-moss"
             />
-            <label htmlFor="speak-resp" className="text-xs font-semibold text-[#0F2A1D] cursor-pointer">
+            <label htmlFor="speak-resp" className="text-xs font-semibold text-deep-forest cursor-pointer">
               Speak text-chat replies aloud with Gemini Neural TTS & lip-sync animation
             </label>
           </div>
         </div>
 
-        <div className="flex justify-end pt-2 border-t border-[#F2F6EE]">
+        <div className="flex justify-end pt-2 border-t border-inner-page">
           <button
             type="submit"
-            className="inline-flex items-center gap-1.5 rounded-xl bg-[#375534] px-4 py-2 text-xs font-bold text-[#F5F9EF] hover:bg-[#0F2A1D] cursor-pointer"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-rich-moss px-4 py-2 text-xs font-bold text-light-text hover:bg-deep-forest cursor-pointer"
           >
             <Save className="w-3.5 h-3.5" />
             Save Preferences
@@ -648,11 +734,11 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
       </form>
 
       {/* Card 2: Server-Managed Gemini Engine & Usage Telemetry */}
-      <section className="rounded-2xl bg-white border border-[#C9D8C7] p-5 space-y-3.5">
+      <section className="rounded-2xl bg-white border border-soft-border p-5 space-y-3.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 className="text-base font-bold text-[#0F2A1D]">Gemini Engine & Usage Details</h2>
-            <p className="text-xs text-[#4A6650] mt-0.5">
+            <h2 className="text-base font-bold text-deep-forest">Gemini Engine & Usage Details</h2>
+            <p className="text-xs text-muted-text mt-0.5">
               Powered by server-side Gemini proxy routes configured automatically via AI Studio Secrets.
             </p>
           </div>
@@ -660,7 +746,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             type="button"
             disabled={testing}
             onClick={handleTestConnection}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-[#C9D8C7] bg-[#F2F6EE] px-3.5 py-2 text-xs font-bold text-[#0F2A1D] hover:bg-[#E3EED4] disabled:opacity-50 cursor-pointer"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-soft-border bg-inner-page px-3.5 py-2 text-xs font-bold text-deep-forest hover:bg-botanical-cream disabled:opacity-50 cursor-pointer"
           >
             {testing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
             Test Connection
@@ -671,20 +757,20 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           <div
             className={`rounded-xl px-3.5 py-2.5 text-xs font-semibold flex items-center gap-2 ${
               healthResult.ok
-                ? 'bg-[#E3EED4]/75 border border-[#6B9071] text-[#0F2A1D]'
-                : 'bg-[#D97757]/15 border border-[#D97757] text-[#0F2A1D]'
+                ? 'bg-botanical-cream/75 border border-sage-pine text-deep-forest'
+                : 'bg-attn-coral/15 border border-attn-coral text-deep-forest'
             }`}
           >
             {healthResult.ok ? (
-              <CheckCircle2 className="w-4 h-4 text-[#375534] shrink-0" />
+              <CheckCircle2 className="w-4 h-4 text-rich-moss shrink-0" />
             ) : (
-              <AlertCircle className="w-4 h-4 text-[#D97757] shrink-0" />
+              <AlertCircle className="w-4 h-4 text-attn-coral shrink-0" />
             )}
             <span>{healthResult.message}</span>
           </div>
         )}
 
-        <div className="rounded-xl bg-[#F2F6EE]/80 border border-[#C9D8C7] p-4 text-xs font-mono text-[#0F2A1D] space-y-1.5 tabular-nums">
+        <div className="rounded-xl bg-inner-page/80 border border-soft-border p-4 text-xs font-mono text-deep-forest space-y-1.5 tabular-nums">
           <div>
             <strong>Provider Mode:</strong> Gemini Server Proxy (@google/genai) |{' '}
             <strong>Status:</strong> {telemetry.lastStatus}
@@ -708,11 +794,11 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
       </section>
 
       {/* Card 3: Coach Profile */}
-      <form onSubmit={handleSaveCoach} className="rounded-2xl bg-white border border-[#C9D8C7] p-5 space-y-4">
-        <h2 className="text-base font-bold text-[#0F2A1D]">Coach Profile</h2>
+      <form onSubmit={handleSaveCoach} className="rounded-2xl bg-white border border-soft-border p-5 space-y-4">
+        <h2 className="text-base font-bold text-deep-forest">Coach Profile</h2>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
           <div>
-            <label className="block text-xs font-semibold text-[#4A6650] mb-1">Coach Display Name</label>
+            <label className="block text-xs font-semibold text-muted-text mb-1">Coach Display Name</label>
             <input
               required
               value={coachForm.name}
@@ -721,7 +807,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             />
           </div>
           <div>
-            <label className="block text-xs font-semibold text-[#4A6650] mb-1">Wellness Studio / Business Name</label>
+            <label className="block text-xs font-semibold text-muted-text mb-1">Wellness Studio / Business Name</label>
             <input
               value={coachForm.businessName}
               onChange={(e) => setCoachForm({ ...coachForm, businessName: e.target.value })}
@@ -729,7 +815,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             />
           </div>
           <div>
-            <label className="block text-xs font-semibold text-[#4A6650] mb-1">Coach Email</label>
+            <label className="block text-xs font-semibold text-muted-text mb-1">Coach Email</label>
             <input
               type="email"
               value={coachForm.email}
@@ -738,7 +824,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             />
           </div>
           <div>
-            <label className="block text-xs font-semibold text-[#4A6650] mb-1">Coach Phone</label>
+            <label className="block text-xs font-semibold text-muted-text mb-1">Coach Phone</label>
             <input
               value={coachForm.phone}
               onChange={(e) => setCoachForm({ ...coachForm, phone: e.target.value })}
@@ -749,7 +835,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
         <div className="flex justify-end">
           <button
             type="submit"
-            className="inline-flex items-center gap-1.5 rounded-xl bg-[#375534] px-4 py-2 text-xs font-bold text-[#F5F9EF] hover:bg-[#0F2A1D] cursor-pointer"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-rich-moss px-4 py-2 text-xs font-bold text-light-text hover:bg-deep-forest cursor-pointer"
           >
             <Save className="w-3.5 h-3.5" />
             Save Coach Profile
@@ -758,20 +844,20 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
       </form>
 
       {/* Card 3b: Herba Cloud Memory & Coach Account */}
-      <section className="rounded-2xl bg-white border border-[#C9D8C7] p-5 space-y-4">
+      <section className="rounded-2xl bg-white border border-soft-border p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <Brain className="w-4 h-4 text-[#375534]" />
+            <Brain className="w-4 h-4 text-rich-moss" />
             <div>
-              <h2 className="text-base font-bold text-[#0F2A1D]">Herba Cloud Memory &amp; Coach Account</h2>
-              <p className="text-xs text-[#4A6650]">
+              <h2 className="text-base font-bold text-deep-forest">Herba Cloud Memory &amp; Coach Account</h2>
+              <p className="text-xs text-muted-text">
                 Stored in Firebase Firestore so Herba continues your coaching conversations and remembers preferences across devices.
               </p>
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {coachEmail && (
-              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#375534] bg-[#F2F6EE] border border-[#C9D8C7] rounded-xl px-3 py-1.5">
+              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-rich-moss bg-inner-page border border-soft-border rounded-xl px-3 py-1.5">
                 <Cloud className="w-3.5 h-3.5" />
                 {coachEmail}
               </span>
@@ -779,15 +865,15 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             <button
               type="button"
               onClick={onSwitchAccount}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[#375534] bg-[#F2F6EE] px-3 py-1.5 text-xs font-bold text-[#0F2A1D] hover:bg-[#E3EED4] cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-rich-moss bg-inner-page px-3 py-1.5 text-xs font-bold text-deep-forest hover:bg-botanical-cream cursor-pointer"
             >
-              <ArrowLeftRight className="w-3.5 h-3.5 text-[#375534]" />
+              <ArrowLeftRight className="w-3.5 h-3.5 text-rich-moss" />
               Switch Account
             </button>
             <button
               type="button"
               onClick={onSignOut}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[#C9D8C7] bg-white px-3 py-1.5 text-xs font-bold text-[#0F2A1D] hover:bg-[#E3EED4]/60 cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-soft-border bg-white px-3 py-1.5 text-xs font-bold text-deep-forest hover:bg-botanical-cream/60 cursor-pointer"
             >
               <LogOut className="w-3.5 h-3.5" />
               Sign Out
@@ -796,7 +882,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
         </div>
 
         <form onSubmit={handleSaveMemoryStyle} className="space-y-2.5">
-          <label className="block text-xs font-semibold text-[#4A6650]">
+          <label className="block text-xs font-semibold text-muted-text">
             Coaching Style &amp; Conversation Preferences (Always loaded into Herba)
           </label>
           <textarea
@@ -810,7 +896,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           <div className="flex justify-end">
             <button
               type="submit"
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[#375534] px-3.5 py-2 text-xs font-bold text-[#F5F9EF] hover:bg-[#0F2A1D] cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-rich-moss px-3.5 py-2 text-xs font-bold text-light-text hover:bg-deep-forest cursor-pointer"
             >
               <Save className="w-3.5 h-3.5" />
               Save Memory Preferences
@@ -818,8 +904,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           </div>
         </form>
 
-        <div className="space-y-2 pt-2 border-t border-[#F2F6EE]">
-          <label className="block text-xs font-semibold text-[#4A6650]">
+        <div className="space-y-2 pt-2 border-t border-inner-page">
+          <label className="block text-xs font-semibold text-muted-text">
             Remembered Facts ({memory.rememberedFacts?.length || 0}/25)
           </label>
           <div className="flex gap-2">
@@ -839,7 +925,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             <button
               type="button"
               onClick={handleAddMemoryFact}
-              className="inline-flex items-center gap-1 rounded-xl border border-[#C9D8C7] bg-[#F2F6EE] px-3 py-2 text-xs font-bold text-[#0F2A1D] hover:bg-[#E3EED4] shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-1 rounded-xl border border-soft-border bg-inner-page px-3 py-2 text-xs font-bold text-deep-forest hover:bg-botanical-cream shrink-0 cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" />
               Add
@@ -850,13 +936,13 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               {memory.rememberedFacts.map((fact, idx) => (
                 <li
                   key={`${idx}-${fact.slice(0, 16)}`}
-                  className="flex items-center justify-between gap-2 rounded-xl bg-[#F2F6EE]/80 border border-[#C9D8C7]/80 px-3 py-2 text-xs text-[#0F2A1D]"
+                  className="flex items-center justify-between gap-2 rounded-xl bg-inner-page/80 border border-soft-border/80 px-3 py-2 text-xs text-deep-forest"
                 >
                   <span>{fact}</span>
                   <button
                     type="button"
                     onClick={() => handleRemoveMemoryFact(idx)}
-                    className="text-[#4A6650] hover:text-red-700 p-1 cursor-pointer"
+                    className="text-muted-text hover:text-red-700 p-1 cursor-pointer"
                     title="Remove fact"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
@@ -865,28 +951,28 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               ))}
             </ul>
           ) : (
-            <p className="text-[11px] text-[#4A6650]">
+            <p className="text-[11px] text-muted-text">
               No saved facts yet. You can add notes here or tell Herba &ldquo;Remember that I prefer...&rdquo; anytime.
             </p>
           )}
         </div>
 
         {memory.lastSessionSummary && (
-          <div className="rounded-xl bg-[#F2F6EE]/80 border border-[#C9D8C7] px-3.5 py-2.5 text-xs text-[#0F2A1D]">
-            <span className="font-bold text-[#375534]">Last Session Context: </span>
+          <div className="rounded-xl bg-inner-page/80 border border-soft-border px-3.5 py-2.5 text-xs text-deep-forest">
+            <span className="font-bold text-rich-moss">Last Session Context: </span>
             {memory.lastSessionSummary}
           </div>
         )}
 
-        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#F2F6EE]">
-          <span className="text-[11px] text-[#4A6650]">
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-inner-page">
+          <span className="text-[11px] text-muted-text">
             Keeps your latest 100 messages synced in Firebase automatically (older messages auto-prune to stay free-tier friendly).
           </span>
           {!confirmClearHistory ? (
             <button
               type="button"
               onClick={() => setConfirmClearHistory(true)}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[#C9D8C7] bg-[#F2F6EE] px-3 py-1.5 text-xs font-semibold text-[#4A6650] hover:text-[#0F2A1D] cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-soft-border bg-inner-page px-3 py-1.5 text-xs font-semibold text-muted-text hover:text-deep-forest cursor-pointer"
             >
               <Trash2 className="w-3.5 h-3.5" />
               Clear Cloud Chat History
@@ -907,7 +993,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               <button
                 type="button"
                 onClick={() => setConfirmClearHistory(false)}
-                className="rounded-xl border border-[#C9D8C7] bg-white px-3 py-1.5 text-xs font-semibold text-[#0F2A1D] cursor-pointer"
+                className="rounded-xl border border-soft-border bg-white px-3 py-1.5 text-xs font-semibold text-deep-forest cursor-pointer"
               >
                 Cancel
               </button>
@@ -917,13 +1003,13 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
       </section>
 
       {/* Card 4: JSON Backup & Restore */}
-      <section className="rounded-2xl bg-white border border-[#C9D8C7] p-5 space-y-3">
-        <h2 className="text-base font-bold text-[#0F2A1D]">Cloud Sync &amp; Portable JSON Backup</h2>
-        <p className="text-xs text-[#4A6650]">
+      <section className="rounded-2xl bg-white border border-soft-border p-5 space-y-3">
+        <h2 className="text-base font-bold text-deep-forest">Cloud Sync &amp; Portable JSON Backup</h2>
+        <p className="text-xs text-muted-text">
           Your customers, body-composition readings, follow-ups, saved reports, custom products, and Herba memory sync automatically to Firebase Firestore (with local browser cache). Export or restore a portable JSON snapshot anytime.
         </p>
         {restoreError && (
-          <div className="rounded-xl bg-[#D97757]/15 border border-[#D97757] px-3.5 py-2 text-xs text-[#0F2A1D]">
+          <div className="rounded-xl bg-attn-coral/15 border border-attn-coral px-3.5 py-2 text-xs text-deep-forest">
             {restoreError}
           </div>
         )}
@@ -931,7 +1017,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           <button
             type="button"
             onClick={handleExportJson}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-[#375534] px-4 py-2 text-xs font-bold text-[#F5F9EF] hover:bg-[#0F2A1D] cursor-pointer"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-rich-moss px-4 py-2 text-xs font-bold text-light-text hover:bg-deep-forest cursor-pointer"
           >
             <Download className="w-3.5 h-3.5" />
             Export Full JSON Backup
@@ -947,7 +1033,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           <button
             type="button"
             onClick={() => restoreInputRef.current?.click()}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-[#C9D8C7] bg-white px-4 py-2 text-xs font-semibold text-[#0F2A1D] hover:bg-[#E3EED4]/50 cursor-pointer"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-soft-border bg-white px-4 py-2 text-xs font-semibold text-deep-forest hover:bg-botanical-cream/50 cursor-pointer"
           >
             <Upload className="w-3.5 h-3.5" />
             Restore JSON Backup
@@ -956,7 +1042,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           <button
             type="button"
             onClick={onResetToSampleData}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-[#C9D8C7] bg-[#F2F6EE] px-3.5 py-2 text-xs font-semibold text-[#4A6650] hover:text-[#0F2A1D] cursor-pointer"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-soft-border bg-inner-page px-3.5 py-2 text-xs font-semibold text-muted-text hover:text-deep-forest cursor-pointer"
           >
             Reset Sample Workspace
           </button>
@@ -976,7 +1062,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
         <button
           type="button"
           onClick={() => setShowDocs(true)}
-          className="inline-flex items-center gap-1.5 text-xs font-bold text-[#375534] hover:text-[#0F2A1D] hover:underline underline-offset-4 cursor-pointer transition"
+          className="inline-flex items-center gap-1.5 text-xs font-bold text-rich-moss hover:text-deep-forest hover:underline underline-offset-4 cursor-pointer transition"
         >
           <BookOpen className="w-3.5 h-3.5" />
           <span>HerbaRAJ Documentation &amp; Quick-Start Guide</span>

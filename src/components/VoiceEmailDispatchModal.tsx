@@ -91,20 +91,20 @@ export const VoiceEmailDispatchModal: React.FC<VoiceEmailDispatchModalProps> = (
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F2A1D]/60 p-4 backdrop-blur-xs"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-deep-forest/60 p-4 backdrop-blur-xs"
       role="dialog"
       aria-modal="true"
       aria-label="Send Customer Email"
     >
-      <div className="w-full max-w-2xl rounded-2xl bg-white border border-[#C9D8C7] shadow-2xl overflow-hidden flex flex-col max-h-[92vh]">
-        <div className="flex items-center justify-between gap-3 px-5 py-3.5 bg-[#0F2A1D] text-[#F5F9EF]">
+      <div className="w-full max-w-2xl rounded-2xl bg-white border border-soft-border shadow-2xl overflow-hidden flex flex-col max-h-[92vh]">
+        <div className="flex items-center justify-between gap-3 px-5 py-3.5 bg-deep-forest text-light-text">
           <div className="flex items-center gap-2 min-w-0">
-            <Mail className="w-4 h-4 text-[#AEC3B0] shrink-0" />
+            <Mail className="w-4 h-4 text-mist-sage shrink-0" />
             <div className="min-w-0">
               <h2 className="text-sm font-bold truncate">
                 Ready to Email — {draft.customer.name}
               </h2>
-              <p className="text-[11px] text-[#AEC3B0] truncate">
+              <p className="text-[11px] text-mist-sage truncate">
                 Prepared automatically by Herba · Review and click Open Gmail to send
               </p>
             </div>
@@ -112,7 +112,7 @@ export const VoiceEmailDispatchModal: React.FC<VoiceEmailDispatchModalProps> = (
           <button
             type="button"
             onClick={onClose}
-            className="p-1 rounded-lg text-[#AEC3B0] hover:text-white hover:bg-white/10 cursor-pointer"
+            className="p-1 rounded-lg text-mist-sage hover:text-white hover:bg-white/10 cursor-pointer"
             aria-label="Close email dialog"
           >
             <X className="w-4 h-4" />
@@ -121,14 +121,14 @@ export const VoiceEmailDispatchModal: React.FC<VoiceEmailDispatchModalProps> = (
 
         <div className="p-5 space-y-3.5 overflow-y-auto">
           {hasGraphical && (
-            <div className="flex items-center gap-1.5 p-1 rounded-xl bg-[#F2F6EE] border border-[#C9D8C7]">
+            <div className="flex items-center gap-1.5 p-1 rounded-xl bg-inner-page border border-soft-border">
               <button
                 type="button"
                 onClick={() => setViewMode('text')}
                 className={`flex-1 rounded-lg px-3 py-1.5 text-xs font-bold cursor-pointer ${
                   viewMode === 'text'
-                    ? 'bg-[#375534] text-[#F5F9EF]'
-                    : 'text-[#4A6650] hover:text-[#0F2A1D]'
+                    ? 'bg-rich-moss text-light-text'
+                    : 'text-muted-text hover:text-deep-forest'
                 }`}
               >
                 Email Text (Auto-Loaded in Gmail)
@@ -138,8 +138,8 @@ export const VoiceEmailDispatchModal: React.FC<VoiceEmailDispatchModalProps> = (
                 onClick={() => setViewMode('html')}
                 className={`flex-1 rounded-lg px-3 py-1.5 text-xs font-bold cursor-pointer ${
                   viewMode === 'html'
-                    ? 'bg-[#375534] text-[#F5F9EF]'
-                    : 'text-[#4A6650] hover:text-[#0F2A1D]'
+                    ? 'bg-rich-moss text-light-text'
+                    : 'text-muted-text hover:text-deep-forest'
                 }`}
               >
                 Graphical Card Preview
@@ -150,7 +150,7 @@ export const VoiceEmailDispatchModal: React.FC<VoiceEmailDispatchModalProps> = (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <div className="flex items-center justify-between gap-2 mb-1">
-                <label className="block text-xs font-semibold text-[#4A6650]">
+                <label className="block text-xs font-semibold text-muted-text">
                   Customer Email
                 </label>
                 {emailChanged && !emailSaved && (
@@ -161,7 +161,7 @@ export const VoiceEmailDispatchModal: React.FC<VoiceEmailDispatchModalProps> = (
                       setEmailSaved(true);
                       setNotice(`Saved ${to.trim()} to ${draft.customer.name}'s profile.`);
                     }}
-                    className="text-[11px] font-bold text-[#375534] hover:underline cursor-pointer"
+                    className="text-[11px] font-bold text-rich-moss hover:underline cursor-pointer"
                   >
                     Save to profile
                   </button>
@@ -175,7 +175,7 @@ export const VoiceEmailDispatchModal: React.FC<VoiceEmailDispatchModalProps> = (
                   setEmailSaved(false);
                 }}
                 placeholder="customer@example.com"
-                className="w-full rounded-xl border border-[#C9D8C7] px-3 py-2 text-xs text-[#0F2A1D] focus:outline-none focus:border-[#375534]"
+                className="w-full rounded-xl border border-soft-border px-3 py-2 text-xs text-deep-forest focus:outline-none focus:border-rich-moss"
               />
               {!to.trim() && (
                 <p className="text-[11px] text-[#B45309] mt-1">
@@ -184,51 +184,51 @@ export const VoiceEmailDispatchModal: React.FC<VoiceEmailDispatchModalProps> = (
               )}
             </div>
             <div>
-              <label className="block text-xs font-semibold text-[#4A6650] mb-1">Subject</label>
+              <label className="block text-xs font-semibold text-muted-text mb-1">Subject</label>
               <input
                 type="text"
                 value={subject}
                 onChange={(e) => setSubject(e.target.value)}
-                className="w-full rounded-xl border border-[#C9D8C7] px-3 py-2 text-xs text-[#0F2A1D] focus:outline-none focus:border-[#375534]"
+                className="w-full rounded-xl border border-soft-border px-3 py-2 text-xs text-deep-forest focus:outline-none focus:border-rich-moss"
               />
             </div>
           </div>
 
           {notice && (
-            <div className="rounded-xl bg-[#375534] text-[#F5F9EF] px-3.5 py-2 text-xs font-semibold">
+            <div className="rounded-xl bg-rich-moss text-light-text px-3.5 py-2 text-xs font-semibold">
               {notice}
             </div>
           )}
 
           {viewMode === 'html' && draft.graphicalHtml ? (
-            <div className="rounded-xl border border-[#C9D8C7] bg-[#F8FAF6] p-3 max-h-[310px] overflow-y-auto">
+            <div className="rounded-xl border border-soft-border bg-inner-page p-3 max-h-[310px] overflow-y-auto">
               <div dangerouslySetInnerHTML={{ __html: draft.graphicalHtml }} />
             </div>
           ) : (
             <div>
-              <label className="block text-xs font-semibold text-[#4A6650] mb-1">
+              <label className="block text-xs font-semibold text-muted-text mb-1">
                 Message Body
               </label>
               <textarea
                 rows={10}
                 value={body}
                 onChange={(e) => setBody(e.target.value)}
-                className="w-full rounded-xl border border-[#C9D8C7] px-3 py-2 text-xs text-[#0F2A1D] font-mono leading-relaxed focus:outline-none focus:border-[#375534]"
+                className="w-full rounded-xl border border-soft-border px-3 py-2 text-xs text-deep-forest font-mono leading-relaxed focus:outline-none focus:border-rich-moss"
               />
             </div>
           )}
         </div>
 
-        <div className="px-5 py-3.5 bg-[#F2F6EE] border-t border-[#C9D8C7] flex flex-wrap items-center justify-between gap-2">
+        <div className="px-5 py-3.5 bg-inner-page border-t border-soft-border flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={() => void handleCopy()}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[#C9D8C7] bg-white px-3 py-2 text-xs font-semibold text-[#0F2A1D] hover:bg-[#E3EED4]/60 cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-soft-border bg-white px-3 py-2 text-xs font-semibold text-deep-forest hover:bg-botanical-cream/60 cursor-pointer"
             >
               {copied ? (
                 <>
-                  <Check className="w-3.5 h-3.5 text-[#375534]" />
+                  <Check className="w-3.5 h-3.5 text-rich-moss" />
                   Copied
                 </>
               ) : (
@@ -242,7 +242,7 @@ export const VoiceEmailDispatchModal: React.FC<VoiceEmailDispatchModalProps> = (
               href={mailtoHref}
               target="_top"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1 rounded-xl border border-[#C9D8C7] bg-white px-3 py-2 text-xs font-semibold text-[#4A6650] hover:text-[#0F2A1D]"
+              className="inline-flex items-center gap-1 rounded-xl border border-soft-border bg-white px-3 py-2 text-xs font-semibold text-muted-text hover:text-deep-forest"
             >
               Default Mail App
             </a>
@@ -262,8 +262,8 @@ export const VoiceEmailDispatchModal: React.FC<VoiceEmailDispatchModalProps> = (
               }}
               className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold whitespace-nowrap ${
                 isReportType
-                  ? 'border border-[#375534] bg-white text-[#0F2A1D] hover:bg-[#E3EED4]/70'
-                  : 'bg-[#375534] text-[#F5F9EF] hover:bg-[#0F2A1D]'
+                  ? 'border border-rich-moss bg-white text-deep-forest hover:bg-botanical-cream/70'
+                  : 'bg-rich-moss text-light-text hover:bg-deep-forest'
               }`}
             >
               <ExternalLink className="w-3.5 h-3.5" />
@@ -275,7 +275,7 @@ export const VoiceEmailDispatchModal: React.FC<VoiceEmailDispatchModalProps> = (
                 target="_blank"
                 rel="noopener noreferrer"
                 onClick={handleDownloadAndGmail}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-[#375534] px-4 py-2 text-xs font-bold text-[#F5F9EF] hover:bg-[#0F2A1D] whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-rich-moss px-4 py-2 text-xs font-bold text-light-text hover:bg-deep-forest whitespace-nowrap"
               >
                 <ImageDown className="w-3.5 h-3.5" />
                 Download PNG &amp; Load Gmail

@@ -26,17 +26,17 @@ const ModalShell: React.FC<ModalShellProps> = ({
 }) => (
   <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-[2px]">
     <div
-      className={`w-full ${maxWidthClass} max-h-[90vh] flex flex-col rounded-2xl bg-[#F2F6EE] text-[#0F2A1D] border border-[#C9D8C7] shadow-2xl overflow-hidden`}
+      className={`w-full ${maxWidthClass} max-h-[90vh] flex flex-col rounded-2xl bg-inner-page text-deep-forest border border-soft-border shadow-2xl overflow-hidden`}
     >
-      <div className="flex items-center justify-between px-5 py-4 bg-white border-b border-[#C9D8C7]">
+      <div className="flex items-center justify-between px-5 py-4 bg-white border-b border-soft-border">
         <div>
-          <h3 className="text-base font-bold text-[#0F2A1D]">{title}</h3>
-          {subtitle && <p className="text-xs text-[#4A6650] mt-0.5">{subtitle}</p>}
+          <h3 className="text-base font-bold text-deep-forest">{title}</h3>
+          {subtitle && <p className="text-xs text-muted-text mt-0.5">{subtitle}</p>}
         </div>
         <button
           type="button"
           onClick={onClose}
-          className="p-1.5 rounded-lg text-[#4A6650] hover:bg-[#F2F6EE] hover:text-[#0F2A1D] cursor-pointer"
+          className="p-1.5 rounded-lg text-muted-text hover:bg-inner-page hover:text-deep-forest cursor-pointer"
           aria-label="Close modal"
         >
           <X className="w-4 h-4" />
@@ -48,8 +48,8 @@ const ModalShell: React.FC<ModalShellProps> = ({
 );
 
 const inputClass =
-  'w-full rounded-xl border border-[#C9D8C7] bg-white px-3 py-2 text-sm text-[#0F2A1D] focus:outline-none focus:border-[#375534]';
-const labelClass = 'block text-xs font-semibold text-[#4A6650] mb-1';
+  'w-full rounded-xl border border-soft-border bg-white px-3 py-2 text-sm text-deep-forest focus:outline-none focus:border-rich-moss';
+const labelClass = 'block text-xs font-semibold text-muted-text mb-1';
 
 export const CustomerModal: React.FC<{
   initial?: Customer | null;
@@ -196,10 +196,10 @@ export const CustomerModal: React.FC<{
           <textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} className={inputClass} placeholder="Routine preferences, hydration, meal notes..." />
         </div>
         <div className="flex justify-end gap-2 pt-2">
-          <button type="button" onClick={onClose} className="px-4 py-2 rounded-xl border border-[#C9D8C7] bg-white text-xs font-semibold text-[#0F2A1D] hover:bg-[#E3EED4]/40 cursor-pointer">
+          <button type="button" onClick={onClose} className="px-4 py-2 rounded-xl border border-soft-border bg-white text-xs font-semibold text-deep-forest hover:bg-botanical-cream/40 cursor-pointer">
             Cancel
           </button>
-          <button type="submit" className="px-5 py-2 rounded-xl bg-[#375534] text-xs font-bold text-[#F5F9EF] hover:bg-[#0F2A1D] cursor-pointer">
+          <button type="submit" className="px-5 py-2 rounded-xl bg-rich-moss text-xs font-bold text-light-text hover:bg-deep-forest cursor-pointer">
             {initial ? 'Save Changes' : 'Add Customer'}
           </button>
         </div>
@@ -326,7 +326,7 @@ export const ReadingModal: React.FC<{
     >
       <form onSubmit={handleSubmit} className="space-y-3.5">
         {existingForDate && (
-          <div className="rounded-xl bg-[#E3EED4]/80 border border-[#6B9071]/50 px-3 py-2 text-xs font-medium text-[#0F2A1D]">
+          <div className="rounded-xl bg-botanical-cream/80 border border-sage-pine/50 px-3 py-2 text-xs font-medium text-deep-forest">
             An entry already exists for <strong>{measuredAt}</strong> &mdash; saving will overwrite updated values for this date (no duplicate entry).
           </div>
         )}
@@ -418,10 +418,10 @@ export const ReadingModal: React.FC<{
           <input value={notes} onChange={(e) => setNotes(e.target.value)} className={inputClass} placeholder="e.g. Morning fasted measurement" />
         </div>
         <div className="flex justify-end gap-2 pt-2">
-          <button type="button" onClick={onClose} className="px-4 py-2 rounded-xl border border-[#C9D8C7] bg-white text-xs font-semibold text-[#0F2A1D] cursor-pointer">
+          <button type="button" onClick={onClose} className="px-4 py-2 rounded-xl border border-soft-border bg-white text-xs font-semibold text-deep-forest cursor-pointer">
             Cancel
           </button>
-          <button type="submit" className="px-5 py-2 rounded-xl bg-[#375534] text-xs font-bold text-[#F5F9EF] hover:bg-[#0F2A1D] cursor-pointer">
+          <button type="submit" className="px-5 py-2 rounded-xl bg-rich-moss text-xs font-bold text-light-text hover:bg-deep-forest cursor-pointer">
             Confirm & Save Reading
           </button>
         </div>
@@ -484,7 +484,7 @@ export const HandoffReviewModal: React.FC<{
       onClose={onClose}
     >
       <form onSubmit={handleSave} className="space-y-3.5">
-        <div className="rounded-xl bg-[#E3EED4]/70 border border-[#6B9071] px-3.5 py-2.5 text-xs text-[#0F2A1D]">
+        <div className="rounded-xl bg-botanical-cream/70 border border-sage-pine px-3.5 py-2.5 text-xs text-deep-forest">
           <strong>Consent Check:</strong> Only save permanent customer records when consent is granted.
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -547,13 +547,13 @@ export const HandoffReviewModal: React.FC<{
           <textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} className={inputClass} />
         </div>
         <div className="flex justify-end gap-2 pt-2">
-          <button type="button" onClick={onClose} className="px-4 py-2 rounded-xl border border-[#C9D8C7] bg-white text-xs font-semibold text-[#0F2A1D] cursor-pointer">
+          <button type="button" onClick={onClose} className="px-4 py-2 rounded-xl border border-soft-border bg-white text-xs font-semibold text-deep-forest cursor-pointer">
             Discard Draft
           </button>
           <button
             type="submit"
             disabled={consent === 'declined'}
-            className="px-5 py-2 rounded-xl bg-[#375534] text-xs font-bold text-[#F5F9EF] hover:bg-[#0F2A1D] disabled:opacity-40 cursor-pointer"
+            className="px-5 py-2 rounded-xl bg-rich-moss text-xs font-bold text-light-text hover:bg-deep-forest disabled:opacity-40 cursor-pointer"
           >
             Save Customer Profile
           </button>
@@ -661,10 +661,10 @@ export const ProductModal: React.FC<{
           </div>
         </div>
         <div className="flex justify-end gap-2 pt-2">
-          <button type="button" onClick={onClose} className="px-4 py-2 rounded-xl border border-[#C9D8C7] bg-white text-xs font-semibold text-[#0F2A1D] cursor-pointer">
+          <button type="button" onClick={onClose} className="px-4 py-2 rounded-xl border border-soft-border bg-white text-xs font-semibold text-deep-forest cursor-pointer">
             Cancel
           </button>
-          <button type="submit" className="px-5 py-2 rounded-xl bg-[#375534] text-xs font-bold text-[#F5F9EF] hover:bg-[#0F2A1D] cursor-pointer">
+          <button type="submit" className="px-5 py-2 rounded-xl bg-rich-moss text-xs font-bold text-light-text hover:bg-deep-forest cursor-pointer">
             Save Product
           </button>
         </div>
@@ -719,10 +719,10 @@ export const FollowUpModal: React.FC<{
           />
         </div>
         <div className="flex justify-end gap-2 pt-2">
-          <button type="button" onClick={onClose} className="px-4 py-2 rounded-xl border border-[#C9D8C7] bg-white text-xs font-semibold text-[#0F2A1D] cursor-pointer">
+          <button type="button" onClick={onClose} className="px-4 py-2 rounded-xl border border-soft-border bg-white text-xs font-semibold text-deep-forest cursor-pointer">
             Cancel
           </button>
-          <button type="submit" className="px-5 py-2 rounded-xl bg-[#375534] text-xs font-bold text-[#F5F9EF] hover:bg-[#0F2A1D] cursor-pointer">
+          <button type="submit" className="px-5 py-2 rounded-xl bg-rich-moss text-xs font-bold text-light-text hover:bg-deep-forest cursor-pointer">
             Schedule Follow-up
           </button>
         </div>

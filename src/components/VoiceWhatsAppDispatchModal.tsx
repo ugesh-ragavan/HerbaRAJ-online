@@ -239,21 +239,21 @@ export const VoiceWhatsAppDispatchModal: React.FC<VoiceWhatsAppDispatchModalProp
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F2A1D]/60 p-4 backdrop-blur-xs"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-deep-forest/60 p-4 backdrop-blur-xs"
       role="dialog"
       aria-modal="true"
       aria-label="Send Customer WhatsApp"
     >
-      <div className="w-full max-w-2xl rounded-2xl bg-white border border-[#C9D8C7] shadow-2xl overflow-hidden flex flex-col max-h-[92vh]">
+      <div className="w-full max-w-2xl rounded-2xl bg-white border border-soft-border shadow-2xl overflow-hidden flex flex-col max-h-[92vh]">
         {/* Header */}
-        <div className="flex items-center justify-between gap-3 px-5 py-3.5 bg-[#0F2A1D] text-[#F5F9EF]">
+        <div className="flex items-center justify-between gap-3 px-5 py-3.5 bg-deep-forest text-light-text">
           <div className="flex items-center gap-2.5 min-w-0">
             <MessageCircle className="w-4 h-4 text-[#86EFAC] shrink-0" />
             <div className="min-w-0">
               <h2 className="text-sm font-bold truncate">
                 Ready to WhatsApp — {draft.customer.name}
               </h2>
-              <p className="text-[11px] text-[#AEC3B0] truncate">
+              <p className="text-[11px] text-mist-sage truncate">
                 {typeSubtitle} · Free pre-filled coach chat
               </p>
             </div>
@@ -261,7 +261,7 @@ export const VoiceWhatsAppDispatchModal: React.FC<VoiceWhatsAppDispatchModalProp
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-lg text-[#AEC3B0] hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+            className="p-1.5 rounded-lg text-mist-sage hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
             aria-label="Close WhatsApp dialog"
           >
             <X className="w-4 h-4" />
@@ -271,14 +271,14 @@ export const VoiceWhatsAppDispatchModal: React.FC<VoiceWhatsAppDispatchModalProp
         {/* Body */}
         <div className="p-5 space-y-4 overflow-y-auto">
           {hasGraphical && (
-            <div className="flex items-center gap-1 p-1 rounded-xl bg-[#F2F6EE] border border-[#C9D8C7]">
+            <div className="flex items-center gap-1 p-1 rounded-xl bg-inner-page border border-soft-border">
               <button
                 type="button"
                 onClick={() => setViewMode('text')}
                 className={`flex-1 rounded-lg px-3 py-2 text-xs font-bold transition-colors whitespace-nowrap cursor-pointer ${
                   viewMode === 'text'
-                    ? 'bg-[#375534] text-[#F5F9EF]'
-                    : 'text-[#4A6650] hover:text-[#0F2A1D]'
+                    ? 'bg-rich-moss text-light-text'
+                    : 'text-muted-text hover:text-deep-forest'
                 }`}
               >
                 WhatsApp Message
@@ -288,8 +288,8 @@ export const VoiceWhatsAppDispatchModal: React.FC<VoiceWhatsAppDispatchModalProp
                 onClick={() => setViewMode('card')}
                 className={`flex-1 rounded-lg px-3 py-2 text-xs font-bold transition-colors whitespace-nowrap cursor-pointer ${
                   viewMode === 'card'
-                    ? 'bg-[#375534] text-[#F5F9EF]'
-                    : 'text-[#4A6650] hover:text-[#0F2A1D]'
+                    ? 'bg-rich-moss text-light-text'
+                    : 'text-muted-text hover:text-deep-forest'
                 }`}
               >
                 Visual Report Card Preview
@@ -302,7 +302,7 @@ export const VoiceWhatsAppDispatchModal: React.FC<VoiceWhatsAppDispatchModalProp
             <div className="flex items-center justify-between gap-2 mb-1">
               <label
                 htmlFor="wa-customer-phone"
-                className="block text-xs font-semibold text-[#4A6650]"
+                className="block text-xs font-semibold text-muted-text"
               >
                 Customer WhatsApp Number
               </label>
@@ -315,7 +315,7 @@ export const VoiceWhatsAppDispatchModal: React.FC<VoiceWhatsAppDispatchModalProp
                     setPhoneSaved(true);
                     setNotice(`Saved ${normalized.display} to ${draft.customer.name}'s profile.`);
                   }}
-                  className="text-[11px] font-bold text-[#375534] hover:underline cursor-pointer whitespace-nowrap"
+                  className="text-[11px] font-bold text-rich-moss hover:underline cursor-pointer whitespace-nowrap"
                 >
                   Save to profile
                 </button>
@@ -330,12 +330,12 @@ export const VoiceWhatsAppDispatchModal: React.FC<VoiceWhatsAppDispatchModalProp
                 setPhoneSaved(false);
               }}
               placeholder={`${defaultCC} 98765 43210`}
-              className="w-full rounded-xl border border-[#C9D8C7] px-3.5 py-2.5 text-sm font-medium text-[#0F2A1D] tabular-nums focus:outline-none focus:border-[#375534]"
+              className="w-full rounded-xl border border-soft-border px-3.5 py-2.5 text-sm font-medium text-deep-forest tabular-nums focus:outline-none focus:border-rich-moss"
             />
             <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px]">
               {normalized.isValid ? (
-                <span className="text-[#375534] font-medium tabular-nums">
-                  WhatsApp destination: <strong className="text-[#0F2A1D]">{normalized.display}</strong> · Default country code {defaultCC}
+                <span className="text-rich-moss font-medium tabular-nums">
+                  WhatsApp destination: <strong className="text-deep-forest">{normalized.display}</strong> · Default country code {defaultCC}
                 </span>
               ) : (
                 <span className="text-[#B45309] font-medium">
@@ -343,7 +343,7 @@ export const VoiceWhatsAppDispatchModal: React.FC<VoiceWhatsAppDispatchModalProp
                 </span>
               )}
               {draft.followUp?.due_at && (
-                <span className="text-[#4A6650] tabular-nums">
+                <span className="text-muted-text tabular-nums">
                   Follow-up due {draft.followUp.due_at.slice(0, 10)}
                 </span>
               )}
@@ -351,13 +351,13 @@ export const VoiceWhatsAppDispatchModal: React.FC<VoiceWhatsAppDispatchModalProp
           </div>
 
           {notice && (
-            <div className="rounded-xl bg-[#375534] text-[#F5F9EF] px-3.5 py-2 text-xs font-semibold">
+            <div className="rounded-xl bg-rich-moss text-light-text px-3.5 py-2 text-xs font-semibold">
               {notice}
             </div>
           )}
 
           {viewMode === 'card' && draft.graphicalHtml ? (
-            <div className="rounded-xl border border-[#C9D8C7] bg-[#F8FAF6] p-3 max-h-[320px] overflow-y-auto">
+            <div className="rounded-xl border border-soft-border bg-inner-page p-3 max-h-[320px] overflow-y-auto">
               <div dangerouslySetInnerHTML={{ __html: draft.graphicalHtml }} />
             </div>
           ) : (
@@ -365,11 +365,11 @@ export const VoiceWhatsAppDispatchModal: React.FC<VoiceWhatsAppDispatchModalProp
               <div className="flex items-center justify-between gap-2 mb-1">
                 <label
                   htmlFor="wa-message-body"
-                  className="block text-xs font-semibold text-[#4A6650]"
+                  className="block text-xs font-semibold text-muted-text"
                 >
                   Pre-Filled Message
                 </label>
-                <span className="text-[11px] text-[#4A6650] tabular-nums">
+                <span className="text-[11px] text-muted-text tabular-nums">
                   {message.length} chars · *bold* &amp; _italic_ ready for WhatsApp
                 </span>
               </div>
@@ -378,23 +378,23 @@ export const VoiceWhatsAppDispatchModal: React.FC<VoiceWhatsAppDispatchModalProp
                 rows={10}
                 value={message}
                 onChange={(e) => setMessage(e.target.value)}
-                className="w-full rounded-xl border border-[#C9D8C7] px-3.5 py-2.5 text-xs text-[#0F2A1D] font-mono leading-relaxed focus:outline-none focus:border-[#375534]"
+                className="w-full rounded-xl border border-soft-border px-3.5 py-2.5 text-xs text-deep-forest font-mono leading-relaxed focus:outline-none focus:border-rich-moss"
               />
             </div>
           )}
         </div>
 
         {/* Footer Actions */}
-        <div className="px-5 py-3.5 bg-[#F2F6EE] border-t border-[#C9D8C7] flex flex-wrap items-center justify-between gap-2.5">
+        <div className="px-5 py-3.5 bg-inner-page border-t border-soft-border flex flex-wrap items-center justify-between gap-2.5">
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={() => void handleCopyText()}
-              className="inline-flex items-center gap-1.5 min-h-[40px] rounded-xl border border-[#C9D8C7] bg-white px-3 py-2 text-xs font-semibold text-[#0F2A1D] hover:bg-[#E3EED4]/60 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-1.5 min-h-[40px] rounded-xl border border-soft-border bg-white px-3 py-2 text-xs font-semibold text-deep-forest hover:bg-botanical-cream/60 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               {copiedText ? (
                 <>
-                  <Check className="w-3.5 h-3.5 text-[#375534]" />
+                  <Check className="w-3.5 h-3.5 text-rich-moss" />
                   Copied
                 </>
               ) : (
@@ -410,12 +410,12 @@ export const VoiceWhatsAppDispatchModal: React.FC<VoiceWhatsAppDispatchModalProp
                 <button
                   type="button"
                   onClick={() => void handleCopyCardImage()}
-                  className="inline-flex items-center gap-1.5 min-h-[40px] rounded-xl border border-[#C9D8C7] bg-white px-3 py-2 text-xs font-semibold text-[#0F2A1D] hover:bg-[#E3EED4]/60 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  className="inline-flex items-center gap-1.5 min-h-[40px] rounded-xl border border-soft-border bg-white px-3 py-2 text-xs font-semibold text-deep-forest hover:bg-botanical-cream/60 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                   title="Copy PNG report card to clipboard for Ctrl+V paste in WhatsApp Web"
                 >
                   {copiedCard ? (
                     <>
-                      <Check className="w-3.5 h-3.5 text-[#375534]" />
+                      <Check className="w-3.5 h-3.5 text-rich-moss" />
                       Card Copied
                     </>
                   ) : (
@@ -428,7 +428,7 @@ export const VoiceWhatsAppDispatchModal: React.FC<VoiceWhatsAppDispatchModalProp
                 <button
                   type="button"
                   onClick={handleSavePdf}
-                  className="inline-flex items-center gap-1.5 min-h-[40px] rounded-xl border border-[#C9D8C7] bg-white px-3 py-2 text-xs font-semibold text-[#4A6650] hover:text-[#0F2A1D] hover:bg-[#E3EED4]/60 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  className="inline-flex items-center gap-1.5 min-h-[40px] rounded-xl border border-soft-border bg-white px-3 py-2 text-xs font-semibold text-muted-text hover:text-deep-forest hover:bg-botanical-cream/60 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                   title="Open printable PDF report to save and attach in WhatsApp"
                 >
                   <FileDown className="w-3.5 h-3.5" />
@@ -438,7 +438,7 @@ export const VoiceWhatsAppDispatchModal: React.FC<VoiceWhatsAppDispatchModalProp
                   <button
                     type="button"
                     onClick={() => void handleNativeShare()}
-                    className="inline-flex items-center gap-1.5 min-h-[40px] rounded-xl border border-[#C9D8C7] bg-white px-3 py-2 text-xs font-semibold text-[#0F2A1D] hover:bg-[#E3EED4]/60 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                    className="inline-flex items-center gap-1.5 min-h-[40px] rounded-xl border border-soft-border bg-white px-3 py-2 text-xs font-semibold text-deep-forest hover:bg-botanical-cream/60 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                   >
                     <Share2 className="w-3.5 h-3.5" />
                     Share Card
@@ -457,9 +457,9 @@ export const VoiceWhatsAppDispatchModal: React.FC<VoiceWhatsAppDispatchModalProp
               onClick={handleLaunchTextOnly}
               className={`inline-flex items-center gap-1.5 min-h-[40px] rounded-xl px-4 py-2 text-xs font-bold transition-colors whitespace-nowrap shrink-0 ${
                 !normalized.isValid
-                  ? 'bg-[#C9D8C7] text-[#4A6650] cursor-not-allowed'
+                  ? 'bg-soft-border text-muted-text cursor-not-allowed'
                   : isReportType
-                  ? 'border border-[#375534] bg-white text-[#0F2A1D] hover:bg-[#E3EED4]/70'
+                  ? 'border border-rich-moss bg-white text-deep-forest hover:bg-botanical-cream/70'
                   : 'bg-[#15803D] text-white hover:bg-[#166534]'
               }`}
             >
@@ -476,7 +476,7 @@ export const VoiceWhatsAppDispatchModal: React.FC<VoiceWhatsAppDispatchModalProp
                 onClick={handleDownloadAndLaunch}
                 className={`inline-flex items-center gap-1.5 min-h-[40px] rounded-xl px-4 py-2 text-xs font-bold transition-colors whitespace-nowrap shrink-0 ${
                   !normalized.isValid
-                    ? 'bg-[#C9D8C7] text-[#4A6650] cursor-not-allowed'
+                    ? 'bg-soft-border text-muted-text cursor-not-allowed'
                     : 'bg-[#15803D] text-white hover:bg-[#166534]'
                 }`}
               >

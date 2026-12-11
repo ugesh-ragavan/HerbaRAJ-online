@@ -35,11 +35,11 @@ export const FollowUpsPage: React.FC<FollowUpsPageProps> = ({
   }, [followUps, filter]);
 
   return (
-    <div className="h-full flex flex-col bg-[#F2F6EE] text-[#0F2A1D] rounded-[18px] p-5 sm:p-6 overflow-y-auto space-y-5">
+    <div className="h-full flex flex-col bg-inner-page text-deep-forest rounded-[18px] p-5 sm:p-6 overflow-y-auto space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-extrabold tracking-tight text-[#0F2A1D]">Follow-ups</h1>
-          <p className="text-xs text-[#4A6650] mt-0.5 tabular-nums">
+          <h1 className="text-2xl font-extrabold tracking-tight text-deep-forest">Follow-ups</h1>
+          <p className="text-xs text-muted-text mt-0.5 tabular-nums">
             {followUps.filter((f) => f.status === 'pending').length} pending ·{' '}
             {followUps.filter((f) => f.status === 'completed').length} completed
           </p>
@@ -48,21 +48,21 @@ export const FollowUpsPage: React.FC<FollowUpsPageProps> = ({
           type="button"
           disabled={customers.length === 0}
           onClick={onSchedule}
-          className="inline-flex items-center gap-1.5 rounded-xl bg-[#375534] px-4 py-2.5 text-xs font-bold text-[#F5F9EF] hover:bg-[#0F2A1D] disabled:opacity-40 whitespace-nowrap cursor-pointer"
+          className="inline-flex items-center gap-1.5 rounded-xl bg-rich-moss px-4 py-2.5 text-xs font-bold text-light-text hover:bg-deep-forest disabled:opacity-40 whitespace-nowrap cursor-pointer"
         >
           <CalendarPlus className="w-4 h-4" />
           Schedule Follow-up
         </button>
       </div>
 
-      <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-white border border-[#C9D8C7] self-start">
+      <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-white border border-soft-border self-start">
         {(['pending', 'completed', 'all'] as const).map((tab) => (
           <button
             key={tab}
             type="button"
             onClick={() => setFilter(tab)}
             className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold capitalize transition-colors cursor-pointer ${
-              filter === tab ? 'bg-[#375534] text-[#F5F9EF]' : 'text-[#4A6650] hover:text-[#0F2A1D]'
+              filter === tab ? 'bg-rich-moss text-light-text' : 'text-muted-text hover:text-deep-forest'
             }`}
           >
             {tab}
@@ -70,9 +70,9 @@ export const FollowUpsPage: React.FC<FollowUpsPageProps> = ({
         ))}
       </div>
 
-      <div className="rounded-2xl bg-white border border-[#C9D8C7] divide-y divide-[#F2F6EE]">
+      <div className="rounded-2xl bg-white border border-soft-border divide-y divide-inner-page">
         {list.length === 0 ? (
-          <div className="p-8 text-center text-sm text-[#4A6650]">
+          <div className="p-8 text-center text-sm text-muted-text">
             No {filter === 'all' ? '' : filter} follow-ups right now.
           </div>
         ) : (
@@ -82,30 +82,30 @@ export const FollowUpsPage: React.FC<FollowUpsPageProps> = ({
             return (
               <div
                 key={fu.id}
-                className="p-4 flex flex-wrap items-center justify-between gap-3 hover:bg-[#F2F6EE]/50 transition-colors"
+                className="p-4 flex flex-wrap items-center justify-between gap-3 hover:bg-inner-page/50 transition-colors"
               >
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <button
                       type="button"
                       onClick={() => c && onOpenCustomerMetrics(c.id)}
-                      className="text-sm font-bold text-[#0F2A1D] hover:text-[#375534] cursor-pointer"
+                      className="text-sm font-bold text-deep-forest hover:text-rich-moss cursor-pointer"
                     >
                       {c?.name || 'Unknown Customer'}
                     </button>
-                    <span className="text-xs text-[#4A6650] tabular-nums">
+                    <span className="text-xs text-muted-text tabular-nums">
                       · Due {fu.due_at.slice(0, 10)}
                     </span>
                     {isOverdue && (
-                      <span className="text-xs font-bold text-[#D97757]">· Due Today / Overdue</span>
+                      <span className="text-xs font-bold text-attn-coral">· Due Today / Overdue</span>
                     )}
                     {fu.status === 'completed' && (
-                      <span className="text-xs font-semibold text-[#375534]">
+                      <span className="text-xs font-semibold text-rich-moss">
                         · Completed {fu.completed_at?.slice(0, 10)}
                       </span>
                     )}
                   </div>
-                  <p className="text-xs text-[#4A6650] mt-1">{fu.summary}</p>
+                  <p className="text-xs text-muted-text mt-1">{fu.summary}</p>
                 </div>
 
                 <div className="flex items-center gap-2 shrink-0">
@@ -113,7 +113,7 @@ export const FollowUpsPage: React.FC<FollowUpsPageProps> = ({
                     <button
                       type="button"
                       onClick={() => onComplete(fu.id)}
-                      className="inline-flex items-center gap-1.5 rounded-xl herba-gradient-btn px-3.5 py-1.5 text-xs font-bold text-[#0F2A1D] hover:opacity-95 cursor-pointer"
+                      className="inline-flex items-center gap-1.5 rounded-xl herba-gradient-btn px-3.5 py-1.5 text-xs font-bold text-deep-forest hover:opacity-95 cursor-pointer"
                     >
                       <CheckCircle2 className="w-3.5 h-3.5" />
                       Mark Completed
@@ -122,7 +122,7 @@ export const FollowUpsPage: React.FC<FollowUpsPageProps> = ({
                   <button
                     type="button"
                     onClick={() => onDelete(fu.id)}
-                    className="p-2 rounded-lg text-[#4A6650] hover:bg-[#D97757]/15 hover:text-[#D97757] cursor-pointer"
+                    className="p-2 rounded-lg text-muted-text hover:bg-attn-coral/15 hover:text-attn-coral cursor-pointer"
                     aria-label="Delete follow-up"
                   >
                     <Trash2 className="w-3.5 h-3.5" />

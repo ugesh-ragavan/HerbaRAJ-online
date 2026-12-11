@@ -306,9 +306,9 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
   );
 
   return (
-    <div className="h-full flex flex-col bg-[#F2F6EE] text-[#0F2A1D] rounded-[18px] p-5 sm:p-6 overflow-y-auto space-y-4">
+    <div className="h-full flex flex-col bg-inner-page text-deep-forest rounded-[18px] p-5 sm:p-6 overflow-y-auto space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-extrabold tracking-tight text-[#0F2A1D]">
+        <h1 className="text-2xl font-extrabold tracking-tight text-deep-forest">
           Reports & Wellness Summary
         </h1>
 
@@ -321,7 +321,7 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
               setSelectedReadingId('');
               setViewingSavedId(null);
             }}
-            className="rounded-xl border border-[#C9D8C7] bg-white px-3 py-2 text-xs font-semibold text-[#0F2A1D]"
+            className="rounded-xl border border-soft-border bg-white px-3 py-2 text-xs font-semibold text-deep-forest"
           >
             {customers.map((c) => (
               <option key={c.id} value={c.id}>
@@ -337,7 +337,7 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
               setSelectedReadingId(e.target.value);
               setViewingSavedId(null);
             }}
-            className="rounded-xl border border-[#C9D8C7] bg-white px-3 py-2 text-xs font-semibold text-[#0F2A1D]"
+            className="rounded-xl border border-soft-border bg-white px-3 py-2 text-xs font-semibold text-deep-forest"
           >
             {custReadings.length === 0 ? (
               <option value="">Baseline profile</option>
@@ -357,7 +357,7 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
               setReportType(e.target.value as 'summary' | 'certificate');
               setViewingSavedId(null);
             }}
-            className="rounded-xl border border-[#C9D8C7] bg-white px-3 py-2 text-xs font-semibold text-[#0F2A1D]"
+            className="rounded-xl border border-soft-border bg-white px-3 py-2 text-xs font-semibold text-deep-forest"
           >
             <option value="summary">Body Composition Summary</option>
             <option value="certificate">Best Progress Certificate</option>
@@ -373,7 +373,7 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
                 displayedHtml
               )
             }
-            className="inline-flex items-center gap-1.5 rounded-xl bg-[#375534] px-3.5 py-2 text-xs font-bold text-[#F5F9EF] hover:bg-[#0F2A1D] disabled:opacity-40 whitespace-nowrap cursor-pointer"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-rich-moss px-3.5 py-2 text-xs font-bold text-light-text hover:bg-deep-forest disabled:opacity-40 whitespace-nowrap cursor-pointer"
           >
             <FileDown className="w-3.5 h-3.5" />
             Export PDF
@@ -394,7 +394,7 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
                 reportType,
               })
             }
-            className="inline-flex items-center gap-1.5 rounded-xl border border-[#C9D8C7] bg-white px-3.5 py-2 text-xs font-semibold text-[#0F2A1D] hover:bg-[#E3EED4]/50 disabled:opacity-40 whitespace-nowrap cursor-pointer"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-soft-border bg-white px-3.5 py-2 text-xs font-semibold text-deep-forest hover:bg-botanical-cream/50 disabled:opacity-40 whitespace-nowrap cursor-pointer"
           >
             <ImageDown className="w-3.5 h-3.5" />
             Download PNG
@@ -404,7 +404,7 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
             type="button"
             disabled={!customer}
             onClick={handleOpenEmailModal}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-[#375534] bg-[#E3EED4] px-3.5 py-2 text-xs font-bold text-[#0F2A1D] hover:bg-[#d5e7be] disabled:opacity-40 whitespace-nowrap cursor-pointer"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-rich-moss bg-botanical-cream px-3.5 py-2 text-xs font-bold text-deep-forest hover:bg-botanical-cream/80 disabled:opacity-40 whitespace-nowrap cursor-pointer"
           >
             <Mail className="w-3.5 h-3.5" />
             Email Report
@@ -414,7 +414,7 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
             type="button"
             disabled={!customer}
             onClick={handleSave}
-            className="inline-flex items-center gap-1.5 rounded-xl herba-gradient-btn px-3.5 py-2 text-xs font-extrabold text-[#0F2A1D] hover:opacity-95 disabled:opacity-40 whitespace-nowrap cursor-pointer"
+            className="inline-flex items-center gap-1.5 rounded-xl herba-gradient-btn px-3.5 py-2 text-xs font-extrabold text-deep-forest hover:opacity-95 disabled:opacity-40 whitespace-nowrap cursor-pointer"
           >
             <Save className="w-3.5 h-3.5" />
             Save Report
@@ -423,16 +423,16 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
       </div>
 
       {/* Assumptions & Coach Note Controls */}
-      <div className="rounded-2xl bg-white border border-[#C9D8C7] p-3.5 flex flex-wrap items-center gap-3">
+      <div className="rounded-2xl bg-white border border-soft-border p-3.5 flex flex-wrap items-center gap-3">
         <div className="flex items-center gap-1.5">
-          <span className="text-xs font-semibold text-[#4A6650]">Activity:</span>
+          <span className="text-xs font-semibold text-muted-text">Activity:</span>
           <select
             value={activityLevel}
             onChange={(e) => {
               setActivityLevel(e.target.value);
               setViewingSavedId(null);
             }}
-            className="rounded-lg border border-[#C9D8C7] bg-[#F2F6EE]/50 px-2.5 py-1.5 text-xs font-semibold text-[#0F2A1D]"
+            className="rounded-lg border border-soft-border bg-inner-page/50 px-2.5 py-1.5 text-xs font-semibold text-deep-forest"
           >
             {Object.entries(ACTIVITY_FACTORS).map(([k, v]) => (
               <option key={k} value={k}>
@@ -442,14 +442,14 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
           </select>
         </div>
         <div className="flex items-center gap-1.5">
-          <span className="text-xs font-semibold text-[#4A6650]">Goal:</span>
+          <span className="text-xs font-semibold text-muted-text">Goal:</span>
           <select
             value={goalType}
             onChange={(e) => {
               setGoalType(e.target.value);
               setViewingSavedId(null);
             }}
-            className="rounded-lg border border-[#C9D8C7] bg-[#F2F6EE]/50 px-2.5 py-1.5 text-xs font-semibold text-[#0F2A1D]"
+            className="rounded-lg border border-soft-border bg-inner-page/50 px-2.5 py-1.5 text-xs font-semibold text-deep-forest"
           >
             {Object.entries(GOAL_MULTIPLIERS).map(([k, v]) => (
               <option key={k} value={k}>
@@ -459,7 +459,7 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
           </select>
         </div>
         <div className="flex items-center gap-1.5">
-          <span className="text-xs font-semibold text-[#4A6650]">Protein g/kg:</span>
+          <span className="text-xs font-semibold text-muted-text">Protein g/kg:</span>
           <input
             type="number"
             min={0.8}
@@ -470,7 +470,7 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
               setProteinFactor(Number(e.target.value));
               setViewingSavedId(null);
             }}
-            className="w-16 rounded-lg border border-[#C9D8C7] bg-[#F2F6EE]/50 px-2 py-1.5 text-xs font-semibold tabular-nums text-[#0F2A1D]"
+            className="w-16 rounded-lg border border-soft-border bg-inner-page/50 px-2 py-1.5 text-xs font-semibold tabular-nums text-deep-forest"
           />
         </div>
         <input
@@ -480,10 +480,10 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
             setViewingSavedId(null);
           }}
           placeholder="Optional coach note to include in report..."
-          className="flex-1 min-w-[200px] rounded-lg border border-[#C9D8C7] bg-white px-3 py-1.5 text-xs text-[#0F2A1D] focus:outline-none focus:border-[#375534]"
+          className="flex-1 min-w-[200px] rounded-lg border border-soft-border bg-white px-3 py-1.5 text-xs text-deep-forest focus:outline-none focus:border-rich-moss"
         />
         {beforePhoto && latestAfterPhoto && (
-          <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0F2A1D] cursor-pointer whitespace-nowrap">
+          <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-deep-forest cursor-pointer whitespace-nowrap">
             <input
               type="checkbox"
               checked={includePhotos}
@@ -491,7 +491,7 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
                 setIncludePhotos(e.target.checked);
                 setViewingSavedId(null);
               }}
-              className="accent-[#375534]"
+              className="accent-rich-moss"
             />
             Include Before/After photos
           </label>
@@ -506,9 +506,9 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
 
       {/* Rendered HTML Report Sheet */}
       {customer ? (
-        <div className="rounded-2xl bg-white border border-[#C9D8C7] p-4 sm:p-5">
+        <div className="rounded-2xl bg-white border border-soft-border p-4 sm:p-5">
           {viewingSaved && (
-            <div className="mb-3 flex items-center justify-between rounded-xl bg-[#E3EED4]/70 px-3.5 py-2 text-xs font-semibold text-[#0F2A1D]">
+            <div className="mb-3 flex items-center justify-between rounded-xl bg-botanical-cream/70 px-3.5 py-2 text-xs font-semibold text-deep-forest">
               <span>Viewing saved report: {viewingSaved.title}</span>
               <button
                 type="button"
@@ -522,22 +522,22 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
           <div dangerouslySetInnerHTML={{ __html: displayedHtml }} />
         </div>
       ) : (
-        <div className="rounded-2xl bg-white border border-[#C9D8C7] p-8 text-center text-sm text-[#4A6650]">
+        <div className="rounded-2xl bg-white border border-soft-border p-8 text-center text-sm text-muted-text">
           Add a customer to preview and export wellness reports.
         </div>
       )}
 
       {/* Saved Reports List */}
-      <section className="rounded-2xl bg-white border border-[#C9D8C7] p-4">
-        <h2 className="text-sm font-bold text-[#0F2A1D] mb-2.5">
+      <section className="rounded-2xl bg-white border border-soft-border p-4">
+        <h2 className="text-sm font-bold text-deep-forest mb-2.5">
           Saved Reports & Certificates ({savedReports.length})
         </h2>
         {savedReports.length === 0 ? (
-          <p className="text-xs text-[#4A6650]">
+          <p className="text-xs text-muted-text">
             No saved reports yet. Click <strong>Save Report</strong> above to store a snapshot locally.
           </p>
         ) : (
-          <div className="divide-y divide-[#F2F6EE]">
+          <div className="divide-y divide-inner-page">
             {savedReports.map((rep) => (
               <div
                 key={rep.id}
@@ -546,10 +546,10 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
                 <button
                   type="button"
                   onClick={() => setViewingSavedId(rep.id)}
-                  className="text-left flex-1 min-w-0 hover:text-[#375534] cursor-pointer"
+                  className="text-left flex-1 min-w-0 hover:text-rich-moss cursor-pointer"
                 >
-                  <div className="text-xs font-bold text-[#0F2A1D] truncate">{rep.title}</div>
-                  <div className="text-[11px] text-[#4A6650] tabular-nums">
+                  <div className="text-xs font-bold text-deep-forest truncate">{rep.title}</div>
+                  <div className="text-[11px] text-muted-text tabular-nums">
                     Saved {rep.created_at.slice(0, 10)} · {rep.report_type === 'certificate' ? 'Certificate' : 'Summary'}
                   </div>
                 </button>
@@ -557,7 +557,7 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
                   <button
                     type="button"
                     onClick={() => printReportAsPdf(rep.title, rep.html)}
-                    className="px-2.5 py-1 rounded-lg border border-[#C9D8C7] text-[11px] font-semibold text-[#0F2A1D] hover:bg-[#F2F6EE] cursor-pointer"
+                    className="px-2.5 py-1 rounded-lg border border-soft-border text-[11px] font-semibold text-deep-forest hover:bg-inner-page cursor-pointer"
                   >
                     Print PDF
                   </button>
@@ -567,7 +567,7 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
                       if (viewingSavedId === rep.id) setViewingSavedId(null);
                       onDeleteReport(rep.id);
                     }}
-                    className="p-1.5 rounded-lg text-[#4A6650] hover:bg-[#D97757]/15 hover:text-[#D97757] cursor-pointer"
+                    className="p-1.5 rounded-lg text-muted-text hover:bg-attn-coral/15 hover:text-attn-coral cursor-pointer"
                     aria-label="Delete saved report"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
@@ -582,15 +582,15 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
       {/* Email Report Modal (Gmail Auto-Fill + Graphical PNG/PDF Attachment) */}
       {emailModalOpen && customer && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F2A1D]/55 p-4 backdrop-blur-xs"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-deep-forest/55 p-4 backdrop-blur-xs"
           role="dialog"
           aria-modal="true"
           aria-label="Email Wellness Report"
         >
-          <div className="w-full max-w-2xl rounded-2xl bg-white border border-[#C9D8C7] shadow-2xl overflow-hidden flex flex-col max-h-[92vh]">
-            <div className="flex items-center justify-between gap-3 px-5 py-3.5 bg-[#0F2A1D] text-[#F5F9EF]">
+          <div className="w-full max-w-2xl rounded-2xl bg-white border border-soft-border shadow-2xl overflow-hidden flex flex-col max-h-[92vh]">
+            <div className="flex items-center justify-between gap-3 px-5 py-3.5 bg-deep-forest text-light-text">
               <div className="flex items-center gap-2 min-w-0">
-                <Mail className="w-4 h-4 text-[#AEC3B0] shrink-0" />
+                <Mail className="w-4 h-4 text-mist-sage shrink-0" />
                 <h2 className="text-sm font-bold truncate">
                   Email Report via Gmail — {customer.name}
                 </h2>
@@ -598,7 +598,7 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
               <button
                 type="button"
                 onClick={() => setEmailModalOpen(false)}
-                className="p-1 rounded-lg text-[#AEC3B0] hover:text-white hover:bg-white/10 cursor-pointer"
+                className="p-1 rounded-lg text-mist-sage hover:text-white hover:bg-white/10 cursor-pointer"
                 aria-label="Close email dialog"
               >
                 <X className="w-4 h-4" />
@@ -607,14 +607,14 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
 
             <div className="p-5 space-y-3.5 overflow-y-auto">
               {/* View Toggle */}
-              <div className="flex items-center gap-1.5 p-1 rounded-xl bg-[#F2F6EE] border border-[#C9D8C7]">
+              <div className="flex items-center gap-1.5 p-1 rounded-xl bg-inner-page border border-soft-border">
                 <button
                   type="button"
                   onClick={() => setEmailFormat('text')}
                   className={`flex-1 rounded-lg px-3 py-1.5 text-xs font-bold transition-colors cursor-pointer ${
                     emailFormat === 'text'
-                      ? 'bg-[#375534] text-[#F5F9EF]'
-                      : 'text-[#4A6650] hover:text-[#0F2A1D]'
+                      ? 'bg-rich-moss text-light-text'
+                      : 'text-muted-text hover:text-deep-forest'
                   }`}
                 >
                   Gmail Message Body (Auto-Loaded)
@@ -624,8 +624,8 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
                   onClick={() => setEmailFormat('html')}
                   className={`flex-1 rounded-lg px-3 py-1.5 text-xs font-bold transition-colors cursor-pointer ${
                     emailFormat === 'html'
-                      ? 'bg-[#375534] text-[#F5F9EF]'
-                      : 'text-[#4A6650] hover:text-[#0F2A1D]'
+                      ? 'bg-rich-moss text-light-text'
+                      : 'text-muted-text hover:text-deep-forest'
                   }`}
                 >
                   Graphical Card Preview
@@ -634,7 +634,7 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-semibold text-[#4A6650] mb-1">
+                  <label className="block text-xs font-semibold text-muted-text mb-1">
                     Customer Email ID
                   </label>
                   <input
@@ -642,7 +642,7 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
                     value={emailTo}
                     onChange={(e) => setEmailTo(e.target.value)}
                     placeholder="customer@example.com"
-                    className="w-full rounded-xl border border-[#C9D8C7] px-3 py-2 text-xs text-[#0F2A1D] focus:outline-none focus:border-[#375534]"
+                    className="w-full rounded-xl border border-soft-border px-3 py-2 text-xs text-deep-forest focus:outline-none focus:border-rich-moss"
                   />
                   {!emailTo.trim() && (
                     <p className="text-[11px] text-[#B45309] mt-1">
@@ -652,36 +652,36 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-[#4A6650] mb-1">
+                  <label className="block text-xs font-semibold text-muted-text mb-1">
                     Subject
                   </label>
                   <input
                     type="text"
                     value={emailSubject}
                     onChange={(e) => setEmailSubject(e.target.value)}
-                    className="w-full rounded-xl border border-[#C9D8C7] px-3 py-2 text-xs text-[#0F2A1D] focus:outline-none focus:border-[#375534]"
+                    className="w-full rounded-xl border border-soft-border px-3 py-2 text-xs text-deep-forest focus:outline-none focus:border-rich-moss"
                   />
                 </div>
               </div>
 
               {attachmentNotice && (
-                <div className="rounded-xl bg-[#375534] text-[#F5F9EF] px-3.5 py-2.5 text-xs font-semibold leading-relaxed">
+                <div className="rounded-xl bg-rich-moss text-light-text px-3.5 py-2.5 text-xs font-semibold leading-relaxed">
                   {attachmentNotice}
                 </div>
               )}
 
               {/* Quick Graphical Attachment Tools */}
-              <div className="rounded-xl bg-[#E3EED4]/70 border border-[#C9D8C7] p-3 flex flex-wrap items-center justify-between gap-2">
-                <div className="text-[11.5px] text-[#0F2A1D] leading-snug">
+              <div className="rounded-xl bg-botanical-cream/70 border border-soft-border p-3 flex flex-wrap items-center justify-between gap-2">
+                <div className="text-[11.5px] text-deep-forest leading-snug">
                   <strong>Attach Graphical Report:</strong> Gmail links pre-fill To, Subject &amp; Body text automatically. Download the PNG or PDF below to attach (or copy the graphical image and press Ctrl+V in Gmail).
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5">
                   <button
                     type="button"
                     onClick={() => void handleCopyGraphicalImage()}
-                    className="inline-flex items-center gap-1 rounded-lg bg-white border border-[#C9D8C7] px-2.5 py-1.5 text-[11px] font-bold text-[#0F2A1D] hover:bg-[#F2F6EE] cursor-pointer"
+                    className="inline-flex items-center gap-1 rounded-lg bg-white border border-soft-border px-2.5 py-1.5 text-[11px] font-bold text-deep-forest hover:bg-inner-page cursor-pointer"
                   >
-                    <ImageDown className="w-3.5 h-3.5 text-[#375534]" />
+                    <ImageDown className="w-3.5 h-3.5 text-rich-moss" />
                     Copy Graphical PNG
                   </button>
                   <button
@@ -695,43 +695,43 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
                         'Save as PDF in the print dialog, then attach the PDF file to your Gmail draft.'
                       );
                     }}
-                    className="inline-flex items-center gap-1 rounded-lg bg-white border border-[#C9D8C7] px-2.5 py-1.5 text-[11px] font-bold text-[#0F2A1D] hover:bg-[#F2F6EE] cursor-pointer"
+                    className="inline-flex items-center gap-1 rounded-lg bg-white border border-soft-border px-2.5 py-1.5 text-[11px] font-bold text-deep-forest hover:bg-inner-page cursor-pointer"
                   >
-                    <FileDown className="w-3.5 h-3.5 text-[#375534]" />
+                    <FileDown className="w-3.5 h-3.5 text-rich-moss" />
                     Save PDF to Attach
                   </button>
                 </div>
               </div>
 
               {emailFormat === 'html' ? (
-                <div className="rounded-xl border border-[#C9D8C7] bg-[#F8FAF6] p-3 max-h-[300px] overflow-y-auto">
+                <div className="rounded-xl border border-soft-border bg-inner-page p-3 max-h-[300px] overflow-y-auto">
                   <div dangerouslySetInnerHTML={{ __html: graphicalEmailHtml }} />
                 </div>
               ) : (
                 <div className="space-y-1.5">
-                  <label className="block text-xs font-semibold text-[#4A6650]">
+                  <label className="block text-xs font-semibold text-muted-text">
                     Email Body (loads directly into Gmail Compose)
                   </label>
                   <textarea
                     rows={9}
                     value={emailBody}
                     onChange={(e) => setEmailBody(e.target.value)}
-                    className="w-full rounded-xl border border-[#C9D8C7] px-3 py-2 text-xs text-[#0F2A1D] font-mono leading-relaxed focus:outline-none focus:border-[#375534]"
+                    className="w-full rounded-xl border border-soft-border px-3 py-2 text-xs text-deep-forest font-mono leading-relaxed focus:outline-none focus:border-rich-moss"
                   />
                 </div>
               )}
             </div>
 
-            <div className="px-5 py-3.5 bg-[#F2F6EE] border-t border-[#C9D8C7] flex flex-wrap items-center justify-between gap-2">
+            <div className="px-5 py-3.5 bg-inner-page border-t border-soft-border flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
                   onClick={handleCopyEmailDraft}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-[#C9D8C7] bg-white px-3 py-2 text-xs font-semibold text-[#0F2A1D] hover:bg-[#E3EED4]/60 cursor-pointer"
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-soft-border bg-white px-3 py-2 text-xs font-semibold text-deep-forest hover:bg-botanical-cream/60 cursor-pointer"
                 >
                   {copiedDraft ? (
                     <>
-                      <Check className="w-3.5 h-3.5 text-[#375534]" />
+                      <Check className="w-3.5 h-3.5 text-rich-moss" />
                       Copied
                     </>
                   ) : (
@@ -746,7 +746,7 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
                   href={mailtoHref}
                   target="_top"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 rounded-xl border border-[#C9D8C7] bg-white px-3 py-2 text-xs font-semibold text-[#4A6650] hover:text-[#0F2A1D] whitespace-nowrap"
+                  className="inline-flex items-center gap-1 rounded-xl border border-soft-border bg-white px-3 py-2 text-xs font-semibold text-muted-text hover:text-deep-forest whitespace-nowrap"
                 >
                   Default Mail App
                 </a>
@@ -757,7 +757,7 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
                   href={gmailComposeHref}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-[#375534] bg-white px-3.5 py-2 text-xs font-bold text-[#0F2A1D] hover:bg-[#E3EED4]/70 whitespace-nowrap"
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-rich-moss bg-white px-3.5 py-2 text-xs font-bold text-deep-forest hover:bg-botanical-cream/70 whitespace-nowrap"
                 >
                   <ExternalLink className="w-3.5 h-3.5" />
                   Open Gmail
@@ -767,7 +767,7 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
                   target="_blank"
                   rel="noopener noreferrer"
                   onClick={handleDownloadPngForEmail}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#375534] px-4 py-2 text-xs font-bold text-[#F5F9EF] hover:bg-[#0F2A1D] whitespace-nowrap"
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-rich-moss px-4 py-2 text-xs font-bold text-light-text hover:bg-deep-forest whitespace-nowrap"
                 >
                   <ImageDown className="w-3.5 h-3.5" />
                   Download PNG &amp; Open Gmail

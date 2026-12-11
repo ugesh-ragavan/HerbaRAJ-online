@@ -98,12 +98,12 @@ export const CustomersPage: React.FC<CustomersPageProps> = ({
   }, [customerPhotos]);
 
   return (
-    <div className="h-full flex flex-col bg-[#F2F6EE] text-[#0F2A1D] rounded-[18px] p-4 sm:p-6 overflow-y-auto">
+    <div className="h-full flex flex-col bg-inner-page text-deep-forest rounded-[18px] p-4 sm:p-6 overflow-y-auto">
       {/* Unified Customers Header + Subpage Tabs */}
-      <div className="flex flex-wrap items-center justify-between gap-3 pb-4 mb-5 border-b border-[#DCE5DC]">
+      <div className="flex flex-wrap items-center justify-between gap-3 pb-4 mb-5 border-b border-soft-border">
         <div>
-          <h1 className="text-2xl font-extrabold tracking-tight text-[#0F2A1D]">Customers</h1>
-          <p className="text-xs text-[#4A6650] mt-0.5 tabular-nums">
+          <h1 className="text-2xl font-extrabold tracking-tight text-deep-forest">Customers</h1>
+          <p className="text-xs text-muted-text mt-0.5 tabular-nums">
             {customers.length} profile{customers.length === 1 ? '' : 's'} · Synced privately to Firebase Cloud
           </p>
         </div>
@@ -113,7 +113,7 @@ export const CustomersPage: React.FC<CustomersPageProps> = ({
           <div
             role="tablist"
             aria-label="Customer subpages"
-            className="inline-flex items-center gap-1 p-1 rounded-xl bg-white border border-[#C9D8C7]"
+            className="inline-flex items-center gap-1 p-1 rounded-xl bg-white border border-soft-border"
           >
             {(
               [
@@ -132,8 +132,8 @@ export const CustomersPage: React.FC<CustomersPageProps> = ({
                   onClick={() => onChangeSubTab(tabId)}
                   className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition-colors cursor-pointer ${
                     active
-                      ? 'bg-[#375534] text-[#F5F9EF]'
-                      : 'text-[#4A6650] hover:text-[#0F2A1D] hover:bg-[#F2F6EE]'
+                      ? 'bg-rich-moss text-light-text'
+                      : 'text-muted-text hover:text-deep-forest hover:bg-inner-page'
                   }`}
                 >
                   <Icon className="w-3.5 h-3.5" />
@@ -147,7 +147,7 @@ export const CustomersPage: React.FC<CustomersPageProps> = ({
             <button
               type="button"
               onClick={onAddCustomer}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[#375534] px-4 py-2 text-xs font-bold text-[#F5F9EF] hover:bg-[#0F2A1D] transition-colors whitespace-nowrap cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-rich-moss px-4 py-2 text-xs font-bold text-light-text hover:bg-deep-forest transition-colors whitespace-nowrap cursor-pointer"
             >
               <Plus className="w-4 h-4" />
               Add Customer
@@ -162,15 +162,15 @@ export const CustomersPage: React.FC<CustomersPageProps> = ({
           {/* Search & Status Filter */}
           <div className="flex flex-wrap items-center gap-3 mb-5">
             <div className="relative flex-1 min-w-[220px]">
-              <Search className="w-4 h-4 text-[#4A6650] absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <Search className="w-4 h-4 text-muted-text absolute left-3.5 top-1/2 -translate-y-1/2" />
               <input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search by customer name, goal, email, or notes..."
-                className="w-full rounded-xl border border-[#C9D8C7] bg-white pl-10 pr-4 py-2.5 text-sm text-[#0F2A1D] placeholder:text-[#4A6650]/60 focus:outline-none focus:border-[#375534]"
+                className="w-full rounded-xl border border-soft-border bg-white pl-10 pr-4 py-2.5 text-sm text-deep-forest placeholder:text-muted-text/60 focus:outline-none focus:border-rich-moss"
               />
             </div>
-            <div className="flex items-center gap-1 p-1 rounded-xl bg-white border border-[#C9D8C7] overflow-x-auto">
+            <div className="flex items-center gap-1 p-1 rounded-xl bg-white border border-soft-border overflow-x-auto">
               {[
                 ['all', 'All'],
                 ['active', 'Active'],
@@ -184,8 +184,8 @@ export const CustomersPage: React.FC<CustomersPageProps> = ({
                   onClick={() => setStatusFilter(key)}
                   className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
                     statusFilter === key
-                      ? 'bg-[#375534] text-[#F5F9EF]'
-                      : 'text-[#4A6650] hover:text-[#0F2A1D]'
+                      ? 'bg-rich-moss text-light-text'
+                      : 'text-muted-text hover:text-deep-forest'
                   }`}
                 >
                   {label}
@@ -196,15 +196,15 @@ export const CustomersPage: React.FC<CustomersPageProps> = ({
 
           {/* Customer Cards */}
           {filtered.length === 0 ? (
-            <div className="rounded-2xl border border-[#C9D8C7] bg-white p-10 text-center">
-              <p className="text-sm font-semibold text-[#0F2A1D]">No matching customers found.</p>
-              <p className="text-xs text-[#4A6650] mt-1">
+            <div className="rounded-2xl border border-soft-border bg-white p-10 text-center">
+              <p className="text-sm font-semibold text-deep-forest">No matching customers found.</p>
+              <p className="text-xs text-muted-text mt-1">
                 Add your first customer profile or adjust the search filter.
               </p>
               <button
                 type="button"
                 onClick={onAddCustomer}
-                className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-[#375534] px-4 py-2 text-xs font-bold text-[#F5F9EF] cursor-pointer"
+                className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-rich-moss px-4 py-2 text-xs font-bold text-light-text cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
                 Add First Customer
@@ -220,7 +220,7 @@ export const CustomersPage: React.FC<CustomersPageProps> = ({
                   <div
                     key={c.id}
                     className={`rounded-2xl bg-white border p-4 transition-colors ${
-                      isSelected ? 'border-[#375534] ring-1 ring-[#375534]/20' : 'border-[#C9D8C7]'
+                      isSelected ? 'border-rich-moss ring-1 ring-rich-moss/20' : 'border-soft-border'
                     }`}
                   >
                     <div className="flex items-start justify-between gap-3">
@@ -230,7 +230,7 @@ export const CustomersPage: React.FC<CustomersPageProps> = ({
                           type="button"
                           onClick={() => onOpenPhotoStudio(c)}
                           title="Manage profile, Before & After photos"
-                          className="relative w-12 h-12 rounded-2xl overflow-hidden border border-[#C9D8C7] bg-[#E3EED4] flex items-center justify-center shrink-0 group cursor-pointer"
+                          className="relative w-12 h-12 rounded-2xl overflow-hidden border border-soft-border bg-botanical-cream flex items-center justify-center shrink-0 group cursor-pointer"
                         >
                           {photoSummary?.profile ? (
                             <img
@@ -239,11 +239,11 @@ export const CustomersPage: React.FC<CustomersPageProps> = ({
                               className="w-full h-full object-cover"
                             />
                           ) : (
-                            <span className="text-sm font-extrabold text-[#375534]">
+                            <span className="text-sm font-extrabold text-rich-moss">
                               {c.name.slice(0, 2).toUpperCase()}
                             </span>
                           )}
-                          <span className="absolute inset-0 bg-[#0F2A1D]/55 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity">
+                          <span className="absolute inset-0 bg-deep-forest/55 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity">
                             <Camera className="w-4 h-4 text-white" />
                           </span>
                         </button>
@@ -252,12 +252,12 @@ export const CustomersPage: React.FC<CustomersPageProps> = ({
                           <button
                             type="button"
                             onClick={() => onSelectActiveCustomer(c.id)}
-                            className="text-left text-base font-extrabold text-[#0F2A1D] hover:text-[#375534] truncate block cursor-pointer"
+                            className="text-left text-base font-extrabold text-deep-forest hover:text-rich-moss truncate block cursor-pointer"
                           >
                             {c.name}
                           </button>
-                          <div className="text-xs text-[#4A6650] mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 tabular-nums">
-                            <span className="capitalize font-medium text-[#375534]">
+                          <div className="text-xs text-muted-text mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 tabular-nums">
+                            <span className="capitalize font-medium text-rich-moss">
                               {c.status.replace('-', ' ')}
                             </span>
                             <span aria-hidden="true">·</span>
@@ -278,7 +278,7 @@ export const CustomersPage: React.FC<CustomersPageProps> = ({
                             {c.current_weight_kg != null && (
                               <>
                                 <span aria-hidden="true">·</span>
-                                <span className="font-semibold text-[#0F2A1D]">{c.current_weight_kg} kg</span>
+                                <span className="font-semibold text-deep-forest">{c.current_weight_kg} kg</span>
                               </>
                             )}
                           </div>
@@ -289,7 +289,7 @@ export const CustomersPage: React.FC<CustomersPageProps> = ({
                         <button
                           type="button"
                           onClick={() => onEditCustomer(c)}
-                          className="p-2 rounded-lg text-[#4A6650] hover:bg-[#F2F6EE] hover:text-[#0F2A1D] cursor-pointer"
+                          className="p-2 rounded-lg text-muted-text hover:bg-inner-page hover:text-deep-forest cursor-pointer"
                           title="Edit customer"
                         >
                           <Pencil className="w-3.5 h-3.5" />
@@ -297,7 +297,7 @@ export const CustomersPage: React.FC<CustomersPageProps> = ({
                         <button
                           type="button"
                           onClick={() => setConfirmDeleteId(confirmDeleteId === c.id ? null : c.id)}
-                          className="p-2 rounded-lg text-[#4A6650] hover:bg-[#D97757]/15 hover:text-[#D97757] cursor-pointer"
+                          className="p-2 rounded-lg text-muted-text hover:bg-attn-coral/15 hover:text-attn-coral cursor-pointer"
                           title="Delete customer"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
@@ -306,20 +306,20 @@ export const CustomersPage: React.FC<CustomersPageProps> = ({
                     </div>
 
                     {c.goal && (
-                      <p className="mt-2.5 text-xs text-[#0F2A1D]">
-                        <span className="font-semibold text-[#4A6650]">Goal: </span>
+                      <p className="mt-2.5 text-xs text-deep-forest">
+                        <span className="font-semibold text-muted-text">Goal: </span>
                         {c.goal}
                       </p>
                     )}
                     {c.latest_feeling && (
-                      <p className="mt-1 text-xs text-[#4A6650] line-clamp-2">
+                      <p className="mt-1 text-xs text-muted-text line-clamp-2">
                         &ldquo;{c.latest_feeling}&rdquo;
                       </p>
                     )}
 
                     {/* Photo Progress Summary Line */}
                     {(photoSummary?.before || (photoSummary?.afterCount || 0) > 0) && (
-                      <div className="mt-2 text-[11px] font-semibold text-[#375534] tabular-nums">
+                      <div className="mt-2 text-[11px] font-semibold text-rich-moss tabular-nums">
                         Body Photos: {photoSummary?.before ? 'Before set' : 'No Before'} ·{' '}
                         {photoSummary?.afterCount || 0} After day
                         {photoSummary?.afterCount === 1 ? '' : 's'} logged
@@ -327,15 +327,15 @@ export const CustomersPage: React.FC<CustomersPageProps> = ({
                     )}
 
                     {confirmDeleteId === c.id && (
-                      <div className="mt-3 rounded-xl bg-[#D97757]/10 border border-[#D97757]/40 p-2.5 flex items-center justify-between gap-2">
-                        <span className="text-xs font-semibold text-[#0F2A1D]">
+                      <div className="mt-3 rounded-xl bg-attn-coral/10 border border-attn-coral/40 p-2.5 flex items-center justify-between gap-2">
+                        <span className="text-xs font-semibold text-deep-forest">
                           Delete {c.name}, their readings &amp; photos?
                         </span>
                         <div className="flex items-center gap-1.5">
                           <button
                             type="button"
                             onClick={() => setConfirmDeleteId(null)}
-                            className="px-2.5 py-1 rounded-lg bg-white border border-[#C9D8C7] text-xs font-semibold cursor-pointer"
+                            className="px-2.5 py-1 rounded-lg bg-white border border-soft-border text-xs font-semibold cursor-pointer"
                           >
                             Cancel
                           </button>
@@ -345,7 +345,7 @@ export const CustomersPage: React.FC<CustomersPageProps> = ({
                               onDeleteCustomer(c);
                               setConfirmDeleteId(null);
                             }}
-                            className="px-2.5 py-1 rounded-lg bg-[#D97757] text-xs font-bold text-white cursor-pointer"
+                            className="px-2.5 py-1 rounded-lg bg-attn-coral text-xs font-bold text-white cursor-pointer"
                           >
                             Confirm
                           </button>
@@ -353,8 +353,8 @@ export const CustomersPage: React.FC<CustomersPageProps> = ({
                       </div>
                     )}
 
-                    <div className="mt-3.5 pt-3 border-t border-[#F2F6EE] flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-[11px] text-[#4A6650] tabular-nums">
+                    <div className="mt-3.5 pt-3 border-t border-inner-page flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-[11px] text-muted-text tabular-nums">
                         Next follow-up:{' '}
                         {c.next_follow_up_at ? c.next_follow_up_at.slice(0, 10) : 'Not scheduled'}
                       </span>
@@ -362,7 +362,7 @@ export const CustomersPage: React.FC<CustomersPageProps> = ({
                         <button
                           type="button"
                           onClick={() => onOpenPhotoStudio(c)}
-                          className="inline-flex items-center gap-1 rounded-lg border border-[#C9D8C7] bg-[#F2F6EE] px-2.5 py-1.5 text-xs font-semibold text-[#0F2A1D] hover:bg-[#E3EED4] cursor-pointer"
+                          className="inline-flex items-center gap-1 rounded-lg border border-soft-border bg-inner-page px-2.5 py-1.5 text-xs font-semibold text-deep-forest hover:bg-botanical-cream cursor-pointer"
                         >
                           <Camera className="w-3.5 h-3.5" />
                           Photos
@@ -370,7 +370,7 @@ export const CustomersPage: React.FC<CustomersPageProps> = ({
                         <button
                           type="button"
                           onClick={() => onScheduleFollowUp(c.id)}
-                          className="inline-flex items-center gap-1 rounded-lg border border-[#C9D8C7] bg-[#F2F6EE] px-2.5 py-1.5 text-xs font-semibold text-[#0F2A1D] hover:bg-[#E3EED4] cursor-pointer"
+                          className="inline-flex items-center gap-1 rounded-lg border border-soft-border bg-inner-page px-2.5 py-1.5 text-xs font-semibold text-deep-forest hover:bg-botanical-cream cursor-pointer"
                         >
                           <CalendarPlus className="w-3.5 h-3.5" />
                           Follow-up
@@ -378,7 +378,7 @@ export const CustomersPage: React.FC<CustomersPageProps> = ({
                         <button
                           type="button"
                           onClick={() => onOpenReport(c.id)}
-                          className="inline-flex items-center gap-1 rounded-lg border border-[#C9D8C7] bg-[#F2F6EE] px-2.5 py-1.5 text-xs font-semibold text-[#0F2A1D] hover:bg-[#E3EED4] cursor-pointer"
+                          className="inline-flex items-center gap-1 rounded-lg border border-soft-border bg-inner-page px-2.5 py-1.5 text-xs font-semibold text-deep-forest hover:bg-botanical-cream cursor-pointer"
                         >
                           <FileText className="w-3.5 h-3.5" />
                           Report
@@ -389,7 +389,7 @@ export const CustomersPage: React.FC<CustomersPageProps> = ({
                             onSelectActiveCustomer(c.id);
                             onChangeSubTab('metrics');
                           }}
-                          className="inline-flex items-center gap-1 rounded-lg bg-[#375534] px-3 py-1.5 text-xs font-bold text-[#F5F9EF] hover:bg-[#0F2A1D] cursor-pointer"
+                          className="inline-flex items-center gap-1 rounded-lg bg-rich-moss px-3 py-1.5 text-xs font-bold text-light-text hover:bg-deep-forest cursor-pointer"
                         >
                           <Activity className="w-3.5 h-3.5" />
                           Metrics

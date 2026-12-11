@@ -137,12 +137,12 @@ export const OverallProgressChart: React.FC<OverallProgressChartProps> = ({
 
   if (!idealWeightKg) {
     return (
-      <section className="rounded-2xl bg-white border border-[#C9D8C7] p-5">
+      <section className="rounded-2xl bg-white border border-soft-border p-5">
         <div className="flex items-center gap-2">
-          <Target className="w-4 h-4 text-[#375534]" />
-          <h3 className="text-sm font-extrabold text-[#0F2A1D]">Overall Progress Graph</h3>
+          <Target className="w-4 h-4 text-rich-moss" />
+          <h3 className="text-sm font-extrabold text-deep-forest">Overall Progress Graph</h3>
         </div>
-        <p className="mt-2 text-xs text-[#4A6650]">
+        <p className="mt-2 text-xs text-muted-text">
           Add <strong>Height (cm)</strong> on {customer.name}&apos;s profile to calculate Ideal Weight
           (Height in cm &minus; 100) and plot overall progress percentage.
         </p>
@@ -152,12 +152,12 @@ export const OverallProgressChart: React.FC<OverallProgressChartProps> = ({
 
   if (!initialWeightKg) {
     return (
-      <section className="rounded-2xl bg-white border border-[#C9D8C7] p-5">
+      <section className="rounded-2xl bg-white border border-soft-border p-5">
         <div className="flex items-center gap-2">
-          <Target className="w-4 h-4 text-[#375534]" />
-          <h3 className="text-sm font-extrabold text-[#0F2A1D]">Overall Progress Graph</h3>
+          <Target className="w-4 h-4 text-rich-moss" />
+          <h3 className="text-sm font-extrabold text-deep-forest">Overall Progress Graph</h3>
         </div>
-        <p className="mt-2 text-xs text-[#4A6650]">
+        <p className="mt-2 text-xs text-muted-text">
           Ideal Weight is <strong>{idealWeightKg} kg</strong> ({heightCm} cm &minus; 100). Add a
           starting weight or record a weight reading to plot progress from 0% (Initial) to 100% (Ideal).
         </p>
@@ -302,23 +302,23 @@ export const OverallProgressChart: React.FC<OverallProgressChartProps> = ({
   const yTicks = [0, 25, 50, 75, 100];
 
   return (
-    <section className="rounded-2xl bg-white border border-[#C9D8C7] p-4 sm:p-5 space-y-4">
+    <section className="rounded-2xl bg-white border border-soft-border p-4 sm:p-5 space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="space-y-1">
           <div className="flex flex-wrap items-center gap-2">
-            <Target className="w-4 h-4 text-[#375534]" />
-            <h3 className="text-sm sm:text-base font-extrabold text-[#0F2A1D]">
+            <Target className="w-4 h-4 text-rich-moss" />
+            <h3 className="text-sm sm:text-base font-extrabold text-deep-forest">
               Overall Progress Graph (Initial 0% &rarr; Ideal 100%)
             </h3>
             {/* Goal Mode Switcher (auto-detected from customer goal) */}
-            <div className="inline-flex rounded-lg bg-[#F2F6EE] border border-[#C9D8C7] p-0.5">
+            <div className="inline-flex rounded-lg bg-inner-page border border-soft-border p-0.5">
               <button
                 type="button"
                 onClick={() => setGoalMode('weight_loss')}
                 className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-bold transition ${
                   goalMode === 'weight_loss'
-                    ? 'bg-[#375534] text-[#E3EED4]'
-                    : 'text-[#4A6650] hover:text-[#0F2A1D]'
+                    ? 'bg-rich-moss text-botanical-cream'
+                    : 'text-muted-text hover:text-deep-forest'
                 }`}
               >
                 <TrendingDown className="w-3 h-3" />
@@ -329,8 +329,8 @@ export const OverallProgressChart: React.FC<OverallProgressChartProps> = ({
                 onClick={() => setGoalMode('weight_gain')}
                 className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-bold transition ${
                   goalMode === 'weight_gain'
-                    ? 'bg-[#375534] text-[#E3EED4]'
-                    : 'text-[#4A6650] hover:text-[#0F2A1D]'
+                    ? 'bg-rich-moss text-botanical-cream'
+                    : 'text-muted-text hover:text-deep-forest'
                 }`}
               >
                 <TrendingUp className="w-3 h-3" />
@@ -338,7 +338,7 @@ export const OverallProgressChart: React.FC<OverallProgressChartProps> = ({
               </button>
             </div>
           </div>
-          <p className="text-xs text-[#4A6650] tabular-nums">
+          <p className="text-xs text-muted-text tabular-nums">
             Initial Weight (<strong>{initialWeightKg} kg</strong>) = <strong>0%</strong> &middot;
             Ideal Weight ({heightCm} cm &minus; 100 = <strong>{idealWeightKg} kg</strong>) ={' '}
             <strong>100%</strong>
@@ -347,14 +347,14 @@ export const OverallProgressChart: React.FC<OverallProgressChartProps> = ({
 
         {/* Summary KPI Strip */}
         <div className="flex flex-wrap items-center gap-2 tabular-nums">
-          <div className="rounded-xl bg-[#E3EED4] border border-[#375534]/40 px-3 py-1.5">
-            <div className="text-[10px] font-bold uppercase text-[#375534]">Overall Progress</div>
-            <div className="text-base font-extrabold text-[#0F2A1D]">
+          <div className="rounded-xl bg-botanical-cream border border-rich-moss/40 px-3 py-1.5">
+            <div className="text-[10px] font-bold uppercase text-rich-moss">Overall Progress</div>
+            <div className="text-base font-extrabold text-deep-forest">
               {latestPt.progressPct.toFixed(1)}%
               {pctGain !== null && pctGain !== 0 && (
                 <span
                   className={`ml-1.5 text-[11px] font-bold ${
-                    pctGain > 0 ? 'text-[#375534]' : 'text-[#B45309]'
+                    pctGain > 0 ? 'text-rich-moss' : 'text-[#B45309]'
                   }`}
                 >
                   ({pctGain > 0 ? '+' : ''}
@@ -363,19 +363,19 @@ export const OverallProgressChart: React.FC<OverallProgressChartProps> = ({
               )}
             </div>
           </div>
-          <div className="rounded-xl bg-[#F2F6EE] border border-[#C9D8C7] px-3 py-1.5">
-            <div className="text-[10px] font-bold uppercase text-[#4A6650]">
+          <div className="rounded-xl bg-inner-page border border-soft-border px-3 py-1.5">
+            <div className="text-[10px] font-bold uppercase text-muted-text">
               Initial &rarr; Current / Ideal
             </div>
-            <div className="text-sm font-extrabold text-[#0F2A1D]">
+            <div className="text-sm font-extrabold text-deep-forest">
               {initialWeightKg} &rarr; {latestPt.weightKg} / {idealWeightKg} kg
             </div>
           </div>
-          <div className="rounded-xl bg-[#F2F6EE] border border-[#C9D8C7] px-3 py-1.5">
-            <div className="text-[10px] font-bold uppercase text-[#4A6650]">
+          <div className="rounded-xl bg-inner-page border border-soft-border px-3 py-1.5">
+            <div className="text-[10px] font-bold uppercase text-muted-text">
               {goalMode === 'weight_loss' ? 'Loss Target' : 'Gain Target'}
             </div>
-            <div className="text-sm font-extrabold text-[#375534]">{gapText}</div>
+            <div className="text-sm font-extrabold text-rich-moss">{gapText}</div>
           </div>
         </div>
       </div>

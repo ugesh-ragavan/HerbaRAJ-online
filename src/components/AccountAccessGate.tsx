@@ -62,16 +62,16 @@ export const AccountActivationScreen: React.FC<AccountActivationScreenProps> = (
 
   return (
     <div className="min-h-[100dvh] w-screen herba-shell-bg flex items-center justify-center p-4 sm:p-6">
-      <div className="max-w-md w-full rounded-[22px] bg-[#F2F6EE] text-[#0F2A1D] border border-[#C9D8C7] p-6 sm:p-7 shadow-2xl space-y-5">
-        <div className="flex items-center justify-between gap-2 pb-3.5 border-b border-[#C9D8C7]">
+      <div className="max-w-md w-full rounded-[22px] bg-inner-page text-deep-forest border border-soft-border p-6 sm:p-7 shadow-2xl space-y-5">
+        <div className="flex items-center justify-between gap-2 pb-3.5 border-b border-soft-border">
           <div className="flex items-center gap-2.5 min-w-0">
             <HerbaBrandMark size={34} />
             <div className="min-w-0">
-              <div className="inline-flex items-center gap-1 text-[10px] font-extrabold uppercase tracking-wider text-[#375534]">
+              <div className="inline-flex items-center gap-1 text-[10px] font-extrabold uppercase tracking-wider text-rich-moss">
                 <Settings className="w-3 h-3" />
                 Settings · Account Activation
               </div>
-              <h1 className="text-lg font-extrabold text-[#0F2A1D] leading-tight truncate">
+              <h1 className="text-lg font-extrabold text-deep-forest leading-tight truncate">
                 Activate HerbaRAJ
               </h1>
             </div>
@@ -82,12 +82,12 @@ export const AccountActivationScreen: React.FC<AccountActivationScreenProps> = (
           </span>
         </div>
 
-        <div className="rounded-xl bg-white border border-[#C9D8C7] px-3.5 py-2.5 text-xs space-y-0.5">
-          <div className="font-bold text-[#0F2A1D] truncate">{userName || 'Coach Account'}</div>
-          <div className="text-[#4A6650] truncate">{userEmail}</div>
+        <div className="rounded-xl bg-white border border-soft-border px-3.5 py-2.5 text-xs space-y-0.5">
+          <div className="font-bold text-deep-forest truncate">{userName || 'Coach Account'}</div>
+          <div className="text-muted-text truncate">{userEmail}</div>
         </div>
 
-        <p className="text-xs text-[#4A6650] leading-relaxed">
+        <p className="text-xs text-muted-text leading-relaxed">
           Enter your 6-character activation key below to unlock HerbaRAJ. If you already have an
           existing coach account, all your saved customers, readings, and reports will load
           immediately after activation.
@@ -100,8 +100,8 @@ export const AccountActivationScreen: React.FC<AccountActivationScreenProps> = (
         )}
 
         {successMsg && (
-          <div className="rounded-xl bg-[#E3EED4] border border-[#6B9071] px-3.5 py-2.5 text-xs font-semibold text-[#0F2A1D] flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4 text-[#375534] shrink-0" />
+          <div className="rounded-xl bg-botanical-cream border border-sage-pine px-3.5 py-2.5 text-xs font-semibold text-deep-forest flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 text-rich-moss shrink-0" />
             <span>{successMsg}</span>
           </div>
         )}
@@ -109,11 +109,11 @@ export const AccountActivationScreen: React.FC<AccountActivationScreenProps> = (
         <form onSubmit={handleSubmit} className="space-y-3.5">
           <div className="space-y-2">
             <div className="flex items-center justify-between gap-2">
-              <label className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0F2A1D]">
-                <KeyRound className="w-3.5 h-3.5 text-[#375534]" />
+              <label className="inline-flex items-center gap-1.5 text-xs font-bold text-deep-forest">
+                <KeyRound className="w-3.5 h-3.5 text-rich-moss" />
                 6-Character Activation Key PIN
               </label>
-              <span className="text-[11px] font-mono font-bold text-[#4A6650] tabular-nums">
+              <span className="text-[11px] font-mono font-bold text-muted-text tabular-nums">
                 {keyCode.length}/6
               </span>
             </div>
@@ -131,7 +131,7 @@ export const AccountActivationScreen: React.FC<AccountActivationScreenProps> = (
           <button
             type="submit"
             disabled={submitting || keyCode.length !== 6}
-            className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#375534] px-4 py-3 text-sm font-bold text-[#F5F9EF] hover:bg-[#0F2A1D] disabled:opacity-55 transition-colors shadow-sm cursor-pointer"
+            className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-rich-moss px-4 py-3 text-sm font-bold text-light-text hover:bg-deep-forest disabled:opacity-55 transition-colors shadow-sm cursor-pointer"
           >
             {submitting ? (
               <>
@@ -147,21 +147,21 @@ export const AccountActivationScreen: React.FC<AccountActivationScreenProps> = (
           </button>
         </form>
 
-        <div className="flex items-center justify-between gap-2 pt-3 border-t border-[#C9D8C7]">
+        <div className="flex items-center justify-between gap-2 pt-3 border-t border-soft-border">
           <button
             type="button"
             disabled={submitting}
             onClick={() => void onSwitchAccount()}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-[#C9D8C7] bg-white px-3 py-2 text-xs font-bold text-[#0F2A1D] hover:bg-[#E3EED4]/60 cursor-pointer"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-soft-border bg-white px-3 py-2 text-xs font-bold text-deep-forest hover:bg-botanical-cream/60 cursor-pointer"
           >
-            <ArrowLeftRight className="w-3.5 h-3.5 text-[#375534]" />
+            <ArrowLeftRight className="w-3.5 h-3.5 text-rich-moss" />
             Switch Account
           </button>
           <button
             type="button"
             disabled={submitting}
             onClick={() => void onSignOut()}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-[#C9D8C7] bg-white px-3 py-2 text-xs font-bold text-[#4A6650] hover:text-[#0F2A1D] hover:bg-[#E3EED4]/60 cursor-pointer"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-soft-border bg-white px-3 py-2 text-xs font-bold text-muted-text hover:text-deep-forest hover:bg-botanical-cream/60 cursor-pointer"
           >
             <LogOut className="w-3.5 h-3.5" />
             Sign Out
@@ -185,15 +185,15 @@ export const AccountSuspendedScreen: React.FC<AccountSuspendedScreenProps> = ({
 }) => {
   return (
     <div className="min-h-[100dvh] w-screen herba-shell-bg flex items-center justify-center p-4 sm:p-6">
-      <div className="max-w-md w-full rounded-[22px] bg-[#F2F6EE] text-[#0F2A1D] border border-red-200 p-6 sm:p-7 shadow-2xl space-y-5 text-center">
+      <div className="max-w-md w-full rounded-[22px] bg-inner-page text-deep-forest border border-red-200 p-6 sm:p-7 shadow-2xl space-y-5 text-center">
         <div className="mx-auto h-14 w-14 rounded-2xl bg-red-100 border border-red-200 flex items-center justify-center text-red-700">
           <ShieldAlert className="w-7 h-7" />
         </div>
 
         <div className="space-y-1.5">
-          <h1 className="text-xl font-extrabold text-[#0F2A1D]">Account Access Disabled</h1>
-          <p className="text-xs text-[#4A6650] leading-relaxed">
-            Access for <strong className="text-[#0F2A1D]">{userEmail}</strong> has been disabled by
+          <h1 className="text-xl font-extrabold text-deep-forest">Account Access Disabled</h1>
+          <p className="text-xs text-muted-text leading-relaxed">
+            Access for <strong className="text-deep-forest">{userEmail}</strong> has been disabled by
             an administrator. Please contact your HerbaRAJ studio admin to re-enable your account.
           </p>
         </div>
@@ -202,15 +202,15 @@ export const AccountSuspendedScreen: React.FC<AccountSuspendedScreenProps> = ({
           <button
             type="button"
             onClick={() => void onSwitchAccount()}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-[#375534] bg-white px-3.5 py-2 text-xs font-bold text-[#0F2A1D] hover:bg-[#E3EED4] cursor-pointer"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-rich-moss bg-white px-3.5 py-2 text-xs font-bold text-deep-forest hover:bg-botanical-cream cursor-pointer"
           >
-            <ArrowLeftRight className="w-3.5 h-3.5 text-[#375534]" />
+            <ArrowLeftRight className="w-3.5 h-3.5 text-rich-moss" />
             Switch Account
           </button>
           <button
             type="button"
             onClick={() => void onSignOut()}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-[#0F2A1D] px-3.5 py-2 text-xs font-bold text-[#F5F9EF] hover:bg-[#375534] cursor-pointer"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-deep-forest px-3.5 py-2 text-xs font-bold text-light-text hover:bg-rich-moss cursor-pointer"
           >
             <LogOut className="w-3.5 h-3.5" />
             Sign Out
