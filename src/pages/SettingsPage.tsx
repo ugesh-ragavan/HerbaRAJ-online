@@ -62,6 +62,11 @@ interface SettingsPageProps {
   isAdminUser: boolean;
   currentUserUid: string;
   focusAdminUsersNonce?: number;
+  siteLive: boolean;
+  site404Message: string;
+  siteToggleBusy?: boolean;
+  onSetSiteLive: (nextLive: boolean) => Promise<void>;
+  onSaveSite404Message: (message: string) => Promise<void>;
   onApplyActivationKey: (keyCode: string) => Promise<{ role: UserRole; code: string }>;
   onUpdateCoach: (coach: CoachProfile) => void;
   onUpdateSettings: (settings: EngineSettings) => void;
@@ -86,6 +91,11 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   isAdminUser,
   currentUserUid,
   focusAdminUsersNonce = 0,
+  siteLive,
+  site404Message,
+  siteToggleBusy = false,
+  onSetSiteLive,
+  onSaveSite404Message,
   onApplyActivationKey,
   onUpdateCoach,
   onUpdateSettings,
@@ -1049,11 +1059,16 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
         </div>
       </section>
 
-      {/* Admin Access Control (Users & Keys) */}
+      {/* Admin Access Control (Users, Keys & 404 Mode) */}
       {isAdminUser && (
         <AdminAccessManagerCard
           currentAdminUid={currentUserUid}
           focusUsersNonce={focusAdminUsersNonce}
+          siteLive={siteLive}
+          site404Message={site404Message}
+          siteToggleBusy={siteToggleBusy}
+          onSetSiteLive={onSetSiteLive}
+          onSaveSite404Message={onSaveSite404Message}
         />
       )}
 

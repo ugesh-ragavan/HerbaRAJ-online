@@ -114,8 +114,9 @@ service cloud.firestore {
     // Entity Validation Blueprints (Pillar 2)
     function isValidSiteAccess(data) {
       return data.keys().hasAll(['isLive', 'updatedByUid', 'updatedAt'])
-        && data.keys().hasOnly(['isLive', 'updatedByUid', 'updatedAt'])
+        && data.keys().hasOnly(['isLive', 'message', 'updatedByUid', 'updatedAt'])
         && data.isLive is bool
+        && isOptionalString(data, 'message', 300)
         && data.updatedByUid is string
         && isValidId(data.updatedByUid)
         && data.updatedByUid == request.auth.uid
@@ -387,7 +388,7 @@ service cloud.firestore {
         && configId == 'siteAccess'
         && isValidSiteAccess(incoming())
         && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly(['isLive', 'updatedByUid', 'updatedAt']);
+        && incoming().diff(existing()).affectedKeys().hasOnly(['isLive', 'message', 'updatedByUid', 'updatedAt']);
       allow delete: if false;
     }
 

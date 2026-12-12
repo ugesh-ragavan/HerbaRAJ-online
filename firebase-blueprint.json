@@ -477,6 +477,11 @@
           "type": "boolean",
           "description": "When true, HerbaRAJ is live for all coaches; when false, non-admin users see a 404 screen and Firestore blocks non-admin access."
         },
+        "message": {
+          "type": "string",
+          "maxLength": 300,
+          "description": "Optional custom message shown to non-admin users on the 404 screen."
+        },
         "updatedByUid": {
           "type": "string",
           "maxLength": 128,

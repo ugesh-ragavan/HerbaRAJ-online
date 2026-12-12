@@ -15,6 +15,8 @@ import {
   Loader2,
   CheckCircle2,
   AlertCircle,
+  AlertTriangle,
+  Eye,
   Power,
 } from 'lucide-react';
 import {
@@ -32,7 +34,8 @@ import {
   type UserAccessRecord,
   type UserRole,
 } from '../services/activationService';
-import { isAdminEmail } from '../services/siteAccess';
+import { DEFAULT_404_MESSAGE, isAdminEmail } from '../services/siteAccess';
+import { SiteNotFoundScreen } from './SiteAccessControl';
 
 interface AccountAccessSettingsCardProps {
   userAccess: UserAccessRecord | null;
@@ -165,19 +168,34 @@ export const AccountAccessSettingsCard: React.FC<AccountAccessSettingsCardProps>
 interface AdminAccessManagerCardProps {
   currentAdminUid: string;
   focusUsersNonce?: number;
+  siteLive: boolean;
+  site404Message: string;
+  siteToggleBusy?: boolean;
+  onSetSiteLive: (nextLive: boolean) => Promise<void>;
+  onSaveSite404Message: (message: string) => Promise<void>;
 }
 
 export const AdminAccessManagerCard: React.FC<AdminAccessManagerCardProps> = ({
   currentAdminUid,
   focusUsersNonce = 0,
+  siteLive,
+  site404Message,
+  siteToggleBusy = false,
+  onSetSiteLive,
+  onSaveSite404Message,
 }) => {
-  const [tab, setTab] = useState<'users' | 'keys'>('users');
+  const [tab, setTab] = useState<'users' | 'keys' | 'lock404'>('users');
   const [keys, setKeys] = useState<ActivationKeyRecord[]>([]);
   const [users, setUsers] = useState<UserAccessRecord[]>([]);
   const [loadingKeys, setLoadingKeys] = useState(true);
   const [loadingUsers, setLoadingUsers] = useState(true);
   const [bannerError, setBannerError] = useState<string | null>(null);
   const [bannerSuccess, setBannerSuccess] = useState<string | null>(null);
+
+  // 404 Mode controls state
+  const [draft404Message, setDraft404Message] = useState(site404Message || DEFAULT_404_MESSAGE);
+  const [saving404Message, setSaving404Message] = useState(false);
+  const [previewing404, setPreviewing404] = useState(false);
 
   // Create key form state
   const [newCode, setNewCode] = useState('');
@@ -201,6 +219,10 @@ export const AdminAccessManagerCard: React.FC<AdminAccessManagerCardProps> = ({
     setBannerSuccess(msg);
     window.setTimeout(() => setBannerSuccess(null), 3500);
   };
+
+  useEffect(() => {
+    setDraft404Message(site404Message || DEFAULT_404_MESSAGE);
+  }, [site404Message]);
 
   useEffect(() => {
     if (focusUsersNonce > 0) {
@@ -399,11 +421,11 @@ export const AdminAccessManagerCard: React.FC<AdminAccessManagerCardProps> = ({
           </div>
         </div>
 
-        <div className="inline-flex rounded-xl bg-inner-page border border-soft-border p-1">
+        <div className="inline-flex flex-wrap rounded-xl bg-inner-page border border-soft-border p-1 gap-0.5">
           <button
             type="button"
             onClick={() => setTab('users')}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition-colors cursor-pointer ${
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
               tab === 'users'
                 ? 'bg-rich-moss text-light-text shadow-xs'
                 : 'text-muted-text hover:text-deep-forest'
@@ -415,7 +437,7 @@ export const AdminAccessManagerCard: React.FC<AdminAccessManagerCardProps> = ({
           <button
             type="button"
             onClick={() => setTab('keys')}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition-colors cursor-pointer ${
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
               tab === 'keys'
                 ? 'bg-rich-moss text-light-text shadow-xs'
                 : 'text-muted-text hover:text-deep-forest'
@@ -423,6 +445,22 @@ export const AdminAccessManagerCard: React.FC<AdminAccessManagerCardProps> = ({
           >
             <KeyRound className="w-3.5 h-3.5" />
             Activation Keys ({keys.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab('lock404')}
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
+              tab === 'lock404'
+                ? !siteLive
+                  ? 'bg-red-600 text-white shadow-xs'
+                  : 'bg-deep-forest text-light-text shadow-xs'
+                : !siteLive
+                ? 'text-red-700 bg-red-50 hover:bg-red-100'
+                : 'text-muted-text hover:text-deep-forest'
+            }`}
+          >
+            <AlertTriangle className="w-3.5 h-3.5" />
+            404 Mode
           </button>
         </div>
       </div>
@@ -913,6 +951,155 @@ export const AdminAccessManagerCard: React.FC<AdminAccessManagerCardProps> = ({
             </div>
           )}
         </div>
+      )}
+
+      {/* TAB 3: DEVELOPMENT 404 LOCK & CUSTOM 404 MESSAGE */}
+      {tab === 'lock404' && (
+        <div className="space-y-4">
+          {/* Card 1: Development 404 Lock */}
+          <div
+            className={`rounded-2xl border p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 transition-colors ${
+              siteLive
+                ? 'bg-emerald-50/65 border-emerald-200'
+                : 'bg-red-50/75 border-red-200'
+            }`}
+          >
+            <div className="space-y-1.5 max-w-xl">
+              <div className="flex flex-wrap items-center gap-2">
+                <span
+                  className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-white ${
+                    siteLive ? 'bg-emerald-600' : 'bg-red-600'
+                  }`}
+                >
+                  {siteLive ? 'Normal Mode' : '404 Mode Active'}
+                </span>
+                <h3 className="text-sm font-extrabold text-deep-forest">
+                  Development 404 Lock
+                </h3>
+              </div>
+              <p className="text-xs text-muted-text leading-relaxed">
+                {siteLive
+                  ? 'Turn this on anytime you are doing development or updates. Regular users will instantly see a 404 screen while Admins keep full access.'
+                  : '404 Lock is currently enabled. Regular users immediately see the 404 screen and are blocked from workspaces while Admins keep full access.'}
+              </p>
+            </div>
+
+            <button
+              type="button"
+              disabled={siteToggleBusy}
+              onClick={() => {
+                setBannerError(null);
+                void onSetSiteLive(!siteLive)
+                  .then(() => {
+                    flashSuccess(
+                      siteLive
+                        ? '404 Mode enabled — regular users now see the 404 screen while Admins keep full access.'
+                        : 'Normal Mode restored — all activated users can access HerbaRAJ again.'
+                    );
+                  })
+                  .catch((err) => {
+                    setBannerError(
+                      err instanceof Error ? err.message : 'Could not update 404 Mode status.'
+                    );
+                  });
+              }}
+              className={`inline-flex items-center justify-center gap-2 rounded-full px-5 py-2.5 text-xs font-extrabold text-white shadow-sm transition-colors cursor-pointer disabled:opacity-55 shrink-0 whitespace-nowrap ${
+                siteLive
+                  ? 'bg-rose-600 hover:bg-rose-700'
+                  : 'bg-emerald-600 hover:bg-emerald-700'
+              }`}
+            >
+              {siteToggleBusy ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : siteLive ? (
+                <AlertTriangle className="w-4 h-4" />
+              ) : (
+                <CheckCircle2 className="w-4 h-4" />
+              )}
+              {siteLive ? 'Enable 404 for Users' : 'Restore Normal Mode'}
+            </button>
+          </div>
+
+          {/* Card 2: 404 Screen Message */}
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              setBannerError(null);
+              setSaving404Message(true);
+              void onSaveSite404Message(draft404Message)
+                .then(() => {
+                  flashSuccess('404 screen message saved and synced in real time.');
+                })
+                .catch((err) => {
+                  setBannerError(
+                    err instanceof Error ? err.message : 'Could not save 404 screen message.'
+                  );
+                })
+                .finally(() => {
+                  setSaving404Message(false);
+                });
+            }}
+            className="rounded-2xl bg-inner-page/65 border border-soft-border p-4 sm:p-5 space-y-3"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <label
+                htmlFor="herba-404-message-input"
+                className="text-xs font-extrabold text-deep-forest"
+              >
+                404 Screen Message
+              </label>
+              <span className="text-[11px] text-muted-text tabular-nums">
+                {draft404Message.length}/300
+              </span>
+            </div>
+
+            <input
+              id="herba-404-message-input"
+              type="text"
+              maxLength={300}
+              value={draft404Message}
+              onChange={(e) => setDraft404Message(e.target.value)}
+              placeholder={DEFAULT_404_MESSAGE}
+              className="w-full rounded-xl border border-soft-border bg-white px-4 py-2.5 text-sm text-deep-forest focus:outline-none focus:border-rich-moss"
+            />
+
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="submit"
+                  disabled={saving404Message}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-soft-border bg-white px-4 py-2 text-xs font-bold text-deep-forest hover:bg-botanical-cream/70 disabled:opacity-50 transition-colors cursor-pointer"
+                >
+                  {saving404Message && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  Save Message
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPreviewing404(true)}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-soft-border bg-white px-4 py-2 text-xs font-bold text-deep-forest hover:bg-botanical-cream/70 transition-colors cursor-pointer"
+                >
+                  <Eye className="w-3.5 h-3.5 text-rich-moss" />
+                  Preview 404 Screen
+                </button>
+              </div>
+              <span className="text-xs text-muted-text">
+                Updates all signed-in users instantly in real time.
+              </span>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Full-Screen Admin Preview of 404 Screen */}
+      {previewing404 && (
+        <SiteNotFoundScreen
+          isSignedIn
+          isPreview
+          message={draft404Message}
+          onClosePreview={() => setPreviewing404(false)}
+          onOpenAdminSignIn={() => setPreviewing404(false)}
+          onSignOutAndSwitch={() => setPreviewing404(false)}
+        />
       )}
     </section>
   );

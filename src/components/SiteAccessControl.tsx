@@ -1,5 +1,6 @@
-import React from 'react';
-import { Loader2, Shield, LogOut, KeyRound } from 'lucide-react';
+import React, { useEffect } from 'react';
+import { Loader2, Shield, LogOut, KeyRound, X, Eye } from 'lucide-react';
+import { DEFAULT_404_MESSAGE } from '../services/siteAccess';
 
 interface AdminLiveToggleButtonProps {
   isLive: boolean;
@@ -228,6 +229,9 @@ export const AdminLiveToggleButton: React.FC<AdminLiveToggleButtonProps> = ({
 interface SiteNotFoundScreenProps {
   isSignedIn: boolean;
   signedInEmail?: string | null;
+  message?: string;
+  isPreview?: boolean;
+  onClosePreview?: () => void;
   onOpenAdminSignIn: () => void;
   onSignOutAndSwitch: () => void;
 }
@@ -235,11 +239,47 @@ interface SiteNotFoundScreenProps {
 export const SiteNotFoundScreen: React.FC<SiteNotFoundScreenProps> = ({
   isSignedIn,
   signedInEmail,
+  message,
+  isPreview = false,
+  onClosePreview,
   onOpenAdminSignIn,
   onSignOutAndSwitch,
 }) => {
+  useEffect(() => {
+    if (!isPreview || !onClosePreview) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClosePreview();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isPreview, onClosePreview]);
+
+  const resolvedMessage =
+    typeof message === 'string' && message.trim() ? message.trim() : DEFAULT_404_MESSAGE;
+
   return (
-    <div className="min-h-[100dvh] w-screen bg-[#0B1210] text-[#E6ECE8] flex flex-col items-center justify-center p-6 relative select-none">
+    <div
+      className={`${
+        isPreview ? 'fixed inset-0 z-[100]' : 'min-h-[100dvh] w-screen relative'
+      } bg-[#0B1210] text-[#E6ECE8] flex flex-col items-center justify-center p-6 select-none`}
+    >
+      {isPreview && onClosePreview && (
+        <div className="fixed top-4 right-4 z-[110] flex items-center gap-2 rounded-xl border border-white/15 bg-black/75 backdrop-blur px-3.5 py-2 shadow-xl">
+          <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#E6ECE8]/85">
+            <Eye className="w-3.5 h-3.5 text-emerald-300" />
+            404 Screen Preview
+          </span>
+          <button
+            type="button"
+            onClick={onClosePreview}
+            className="inline-flex items-center gap-1 rounded-lg bg-white text-[#0B1210] px-2.5 py-1 text-xs font-extrabold hover:bg-[#E6ECE8] transition-colors cursor-pointer"
+          >
+            <X className="w-3.5 h-3.5" />
+            Close Preview
+          </button>
+        </div>
+      )}
+
       <div className="max-w-md w-full text-center space-y-4">
         <div className="text-7xl sm:text-8xl font-black tracking-tighter text-[#E6ECE8]/90 tabular-nums">
           404
@@ -249,17 +289,26 @@ export const SiteNotFoundScreen: React.FC<SiteNotFoundScreenProps> = ({
           Page Not Found
         </h1>
         <p className="text-sm text-mist-sage leading-relaxed">
-          The page you are looking for is currently unavailable or could not be found.
+          {resolvedMessage}
         </p>
       </div>
 
       {/* Subtle bottom-left admin access recovery control */}
       <div className="fixed bottom-4 left-4 flex items-center gap-2">
-        {isSignedIn ? (
+        {isPreview ? (
+          <span className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 text-[11px] font-medium text-mist-sage opacity-75">
+            <KeyRound className="w-3.5 h-3.5" />
+            Admin Sign In
+          </span>
+        ) : isSignedIn ? (
           <button
             type="button"
             onClick={onSignOutAndSwitch}
-            title={signedInEmail ? `Signed in as ${signedInEmail} — switch to Admin account` : 'Switch to Admin account'}
+            title={
+              signedInEmail
+                ? `Signed in as ${signedInEmail} — switch to Admin account`
+                : 'Switch to Admin account'
+            }
             className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 text-[11px] font-medium text-mist-sage hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
           >
             <LogOut className="w-3.5 h-3.5" />

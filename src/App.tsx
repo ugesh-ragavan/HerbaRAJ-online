@@ -113,7 +113,9 @@ import {
 import { AdminLiveToggleButton, SiteNotFoundScreen } from './components/SiteAccessControl';
 import { OfflineIndicator, PWAInstallButton } from './components/PWAInstallButton';
 import {
+  DEFAULT_404_MESSAGE,
   isAdminEmail,
+  saveSiteAccessMessageCloud,
   setSiteAccessLiveCloud,
   subscribeSiteAccess,
 } from './services/siteAccess';
@@ -229,6 +231,9 @@ export default function App() {
   const [siteLive, setSiteLive] = useState(true);
   const siteLiveRef = useRef(true);
   siteLiveRef.current = siteLive;
+  const [site404Message, setSite404Message] = useState(DEFAULT_404_MESSAGE);
+  const site404MessageRef = useRef(DEFAULT_404_MESSAGE);
+  site404MessageRef.current = site404Message;
   const [siteToggleBusy, setSiteToggleBusy] = useState(false);
   const [siteToggleError, setSiteToggleError] = useState<string | null>(null);
   const [showAdminSignInFrom404, setShowAdminSignInFrom404] = useState(false);
@@ -528,6 +533,8 @@ export default function App() {
       (next) => {
         setSiteLive(next.isLive);
         siteLiveRef.current = next.isLive;
+        setSite404Message(next.message);
+        site404MessageRef.current = next.message;
         setSiteAccessReady(true);
         if (next.isLive) {
           setShowAdminSignInFrom404(false);
@@ -724,16 +731,37 @@ export default function App() {
     setSiteToggleBusy(true);
     setSiteToggleError(null);
     try {
-      await setSiteAccessLiveCloud(nextLive, user.uid);
+      await setSiteAccessLiveCloud(nextLive, user.uid, site404MessageRef.current);
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Could not update site status.';
-      setSiteToggleError(
-        msg.toLowerCase().includes('permission')
-          ? 'Admin permission required to toggle Live / 404.'
-          : 'Could not update site status. Try again.'
-      );
+      const friendly = msg.toLowerCase().includes('permission')
+        ? 'Admin permission required to toggle Live / 404.'
+        : 'Could not update site status. Try again.';
+      setSiteToggleError(friendly);
+      throw new Error(friendly);
     } finally {
       setSiteToggleBusy(false);
+    }
+  }, []);
+
+  const handleSaveSite404Message = useCallback(async (nextMessage: string) => {
+    const user = authUserRef.current;
+    if (!user || !isAdminUserRef.current) return;
+    try {
+      const saved = await saveSiteAccessMessageCloud(
+        nextMessage,
+        siteLiveRef.current,
+        user.uid
+      );
+      setSite404Message(saved);
+      site404MessageRef.current = saved;
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Could not save 404 message.';
+      throw new Error(
+        msg.toLowerCase().includes('permission')
+          ? 'Admin permission required to update the 404 message.'
+          : 'Could not save 404 screen message. Try again.'
+      );
     }
   }, []);
 
@@ -2674,6 +2702,7 @@ export default function App() {
       <SiteNotFoundScreen
         isSignedIn={Boolean(authUser)}
         signedInEmail={authUser?.email}
+        message={site404Message}
         onOpenAdminSignIn={() => setShowAdminSignInFrom404(true)}
         onSignOutAndSwitch={() => {
           void handleSignOut().then(() => {
@@ -2784,7 +2813,7 @@ export default function App() {
               isLive={siteLive}
               busy={siteToggleBusy}
               error={siteToggleError}
-              onSetLive={(next) => void handleSetSiteLive(next)}
+              onSetLive={(next) => void handleSetSiteLive(next).catch(() => {})}
               variant="sidebar"
             />
           </div>
@@ -2808,7 +2837,7 @@ export default function App() {
               isLive={siteLive}
               busy={siteToggleBusy}
               error={siteToggleError}
-              onSetLive={(next) => void handleSetSiteLive(next)}
+              onSetLive={(next) => void handleSetSiteLive(next).catch(() => {})}
               variant="sidebar"
             />
           </div>
@@ -2921,7 +2950,7 @@ export default function App() {
               isLive={siteLive}
               busy={siteToggleBusy}
               error={siteToggleError}
-              onSetLive={(next) => void handleSetSiteLive(next)}
+              onSetLive={(next) => void handleSetSiteLive(next).catch(() => {})}
               variant="sidebar"
             />
           )}
@@ -3018,7 +3047,7 @@ export default function App() {
             siteLive={siteLive}
             siteToggleBusy={siteToggleBusy}
             siteToggleError={siteToggleError}
-            onSetSiteLive={(next) => void handleSetSiteLive(next)}
+            onSetSiteLive={(next) => void handleSetSiteLive(next).catch(() => {})}
           />
         )}
 
@@ -3161,6 +3190,11 @@ export default function App() {
             isAdminUser={isAdminUser}
             currentUserUid={authUser.uid}
             focusAdminUsersNonce={adminUsersFocusNonce}
+            siteLive={siteLive}
+            site404Message={site404Message}
+            siteToggleBusy={siteToggleBusy}
+            onSetSiteLive={handleSetSiteLive}
+            onSaveSite404Message={handleSaveSite404Message}
             onApplyActivationKey={handleApplyActivationKey}
             onUpdateCoach={(coach: CoachProfile) => {
               const nextCoach = { ...coach, profileCompleted: true };
