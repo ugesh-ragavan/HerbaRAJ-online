@@ -218,34 +218,17 @@ export const HerbaBrandMark: React.FC<{ size?: number; className?: string }> = (
   <svg
     width={size}
     height={size}
-    viewBox="0 0 36 36"
+    viewBox="0 0 512 512"
     fill="none"
-    className={className}
+    className={`shrink-0 ${className}`}
     aria-hidden="true"
   >
-    <defs>
-      <linearGradient id="herbaBrandGrad" x1="0" y1="0" x2="36" y2="36" gradientUnits="userSpaceOnUse">
-        <stop offset="0%" stopColor="#E3EED4" />
-        <stop offset="55%" stopColor="#AEC3B0" />
-        <stop offset="100%" stopColor="#6B9071" />
-      </linearGradient>
-    </defs>
-    <path
-      d="M30.5 11.2 A14 14 0 1 0 28.2 26.8"
-      stroke="url(#herbaBrandGrad)"
-      strokeWidth="2.3"
-      strokeLinecap="round"
-    />
-    <path
-      d="M13 23.8 Q10 11.5 25.5 10.5 Q23.8 24.4 13 23.8 Z"
-      fill="url(#herbaBrandGrad)"
-    />
-    <path
-      d="M14.4 22.3 L22 14.8"
-      stroke="#0F2A1D"
-      strokeWidth="1.6"
-      strokeLinecap="round"
-    />
+    <rect width="512" height="512" rx="116" fill="#5A7C5C" />
+    <g fill="#FFFFFF">
+      <circle cx="180" cy="132" r="44" />
+      <circle cx="332" cy="132" r="44" />
+      <path d="M134 240 C134 208 154 194 180 194 C206 194 218 204 228 218 C236 230 244 236 256 236 C268 236 276 230 284 218 C294 204 306 194 332 194 C358 194 378 208 378 240 L378 376 A46 46 0 0 1 286 376 L286 322 C286 298 274 286 256 286 C238 286 226 298 226 322 L226 376 A46 46 0 0 1 134 376 Z" />
+    </g>
   </svg>
 );
 

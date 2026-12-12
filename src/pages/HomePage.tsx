@@ -43,6 +43,7 @@ import type {
 import type { CoachDashboardSummary } from '../services/progressService';
 import { HerbaAvatar } from '../components/HerbaAvatar';
 import { AdminLiveToggleButton } from '../components/SiteAccessControl';
+import { getVoiceDisplayName } from '../services/voicePersonas';
 
 interface HomePageProps {
   coachName: string;
@@ -576,7 +577,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                 className="hidden sm:inline-flex items-center gap-1.5 rounded-xl bg-deep-forest/65 border border-mist-sage/25 px-3 py-1.5 text-xs font-semibold text-mist-sage hover:text-light-text hover:border-mist-sage/50 transition-colors cursor-pointer whitespace-nowrap"
                 title="Change Herba voice, avatar style & speech language in Settings"
               >
-                <span>Voice: {voiceName}</span>
+                <span>Voice: {getVoiceDisplayName(voiceName)}</span>
                 <span className="text-botanical-cream">
                   ·{' '}
                   {speechLanguage === 'ta-IN'

@@ -119,6 +119,7 @@ import {
   setSiteAccessLiveCloud,
   subscribeSiteAccess,
 } from './services/siteAccess';
+import { getVoiceDisplayName } from './services/voicePersonas';
 import {
   activateUserWithKeyCloud,
   ensureUserAccessRecordCloud,
@@ -2642,7 +2643,7 @@ export default function App() {
                 {
                   id: `sys-voice-${Date.now()}`,
                   role: 'system' as const,
-                  text: `Voice switched to ${normalized.voiceName} (${normalized.speechLanguage || 'auto'}).`,
+                  text: `Voice switched to ${getVoiceDisplayName(normalized.voiceName)} (${normalized.speechLanguage || 'auto'}).`,
                   timestamp: new Date().toISOString(),
                 },
               ].slice(-MAX_CLOUD_CHAT_MESSAGES)
@@ -3239,12 +3240,13 @@ export default function App() {
             onSignOut={() => void handleSignOut()}
             onPreviewVoice={async (voiceName, language) => {
               voiceRef.current?.unlockAudio();
+              const voiceLabel = getVoiceDisplayName(voiceName);
               const sample =
                 language === 'ta-IN'
-                  ? `வணக்கம் ${db.coach.name}! நான் ஹெர்பா. இன்று உங்கள் வாடிக்கையாளர்களின் ஆரோக்கிய முன்னேற்றத்தைப் பார்க்கலாமா?`
+                  ? `வணக்கம் ${db.coach.name}! நான் ஹெர்பா, ${voiceLabel} குரலில் பேசுகிறேன். இன்று உங்கள் வாடிக்கையாளர்களின் ஆரோக்கிய முன்னேற்றத்தைப் பார்க்கலாமா?`
                   : language === 'tanglish'
-                  ? `Vanakkam ${db.coach.name}! Naan Herba pesuren. Inniku unga customers-oda wellness progress paarkalaama?`
-                  : `Hello ${db.coach.name}, this is Herba speaking with the ${voiceName} voice. Ready to support your wellness coaching today.`;
+                  ? `Vanakkam ${db.coach.name}! Naan Herba, ${voiceLabel} voice-la pesuren. Inniku unga customers-oda wellness progress paarkalaama?`
+                  : `Hello ${db.coach.name}, this is Herba speaking with the ${voiceLabel} voice. Ready to support your wellness coaching today.`;
               await voiceRef.current?.speakText(sample, voiceName, language);
             }}
             onRestoreBackup={(restored) => {

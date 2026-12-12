@@ -50,6 +50,11 @@ import {
   setStoredUiTheme,
   type UiThemeId,
 } from '../services/themeService';
+import {
+  FEMALE_VOICE_PERSONAS,
+  MALE_VOICE_PERSONAS,
+  getVoiceDisplayName,
+} from '../services/voicePersonas';
 
 interface SettingsPageProps {
   coach: CoachProfile;
@@ -496,18 +501,27 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               <select
                 value={engineForm.voiceName}
                 onChange={(e) =>
-                  updateEngineImmediate({ voiceName: e.target.value }, `Voice changed to ${e.target.value}.`)
+                  updateEngineImmediate(
+                    { voiceName: e.target.value },
+                    `Voice changed to ${getVoiceDisplayName(e.target.value)}.`
+                  )
                 }
                 className="flex-1 min-w-[160px] rounded-xl border border-soft-border bg-white px-3.5 py-2 text-sm text-deep-forest focus:outline-none focus:border-rich-moss"
               >
-                <option value="Zephyr">Zephyr (Warm & Calm)</option>
-                <option value="Kore">Kore (Clear & Friendly)</option>
-                <option value="Puck">Puck (Upbeat & Energetic)</option>
-                <option value="Charon">Charon (Deep & Steady)</option>
-                <option value="Fenrir">Fenrir (Crisp & Focused)</option>
-                <option value="Aoede">Aoede (Gentle & Expressive)</option>
-                <option value="Leda">Leda (Smooth & Supportive)</option>
-                <option value="Orus">Orus (Confident & Grounded)</option>
+                <optgroup label="Female Voices">
+                  {FEMALE_VOICE_PERSONAS.map((v) => (
+                    <option key={v.id} value={v.id}>
+                      {v.displayName} ({v.tone})
+                    </option>
+                  ))}
+                </optgroup>
+                <optgroup label="Male Voices">
+                  {MALE_VOICE_PERSONAS.map((v) => (
+                    <option key={v.id} value={v.id}>
+                      {v.displayName} ({v.tone})
+                    </option>
+                  ))}
+                </optgroup>
               </select>
               <button
                 type="button"

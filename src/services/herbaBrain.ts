@@ -23,6 +23,7 @@ import {
   searchKnowledgeBase,
   formatKnowledgeExplanation,
 } from './catalogService';
+import { getVoiceDisplayName, resolveVoiceIdFromInput } from './voicePersonas';
 import { detectUrgentSymptoms } from './handoffService';
 import {
   calculateWellnessMetrics,
@@ -1707,9 +1708,11 @@ export async function executeHerbaTool(
         changes.push(`Language: ${langLabel}`);
       }
       if (typeof args.voice_name === 'string' && args.voice_name.trim()) {
-        const v = args.voice_name.trim();
-        patch.voiceName = v.charAt(0).toUpperCase() + v.slice(1).toLowerCase();
-        changes.push(`Voice: ${patch.voiceName}`);
+        const resolvedId = resolveVoiceIdFromInput(args.voice_name);
+        if (resolvedId) {
+          patch.voiceName = resolvedId;
+          changes.push(`Voice: ${getVoiceDisplayName(resolvedId)}`);
+        }
       }
       if (typeof args.speak_responses === 'boolean') {
         patch.speakResponses = args.speak_responses;

@@ -68,7 +68,7 @@ export const HERBARAJ_HELP_TOPICS: AppHelpTopic[] = [
     voiceExamples: [
       'Switch to Tamil',
       'Mute your voice replies',
-      'Change your voice to Kore',
+      'Change your voice to Arun',
       'Switch to Coach Mode',
     ],
     whereToFind: 'Home page voice toolbar beneath Herba’s avatar, plus Settings → Conversation Engine & Voice.',
@@ -447,7 +447,7 @@ export const HERBARAJ_HELP_TOPICS: AppHelpTopic[] = [
     summary:
       'Customize Herba’s voice persona, English/Tamil language, animated avatar, WhatsApp country code, persistent Firebase Cloud Memory, JSON backups, and install HerbaRAJ as a standalone app.',
     howToUse: [
-      'Voice & Language: Choose from 8 voice personas (Zephyr, Kore, Puck, Charon, Fenrir, Aoede, Leda, Orus) with EN/தமிழ் preview buttons, plus Auto, Tamil, English (India), or English (US) language modes.',
+      'Voice & Language: Choose from 8 voice personas (Female: Selvi, Suba, Sree, Kavya · Male: Arun, Akhil, Bala, Karthik) with EN/தமிழ்/Tanglish preview buttons, plus English, Tamil, or Tanglish reply language modes.',
       'Avatar Styles: Switch between Minimal Boy, Handsome Boy, Cute Robot, and Holo Blob.',
       'WhatsApp Default Country Code: Defaults to India (+91); pick any preset or type a custom +code.',
       'Persistent Cloud Memory: Tell Herba "Remember that..." or edit Coaching Style Notes & Remembered Facts in Settings so Herba recalls your preferences across sessions.',

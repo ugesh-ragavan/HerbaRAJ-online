@@ -413,7 +413,8 @@ const HERBA_TOOLS: FunctionDeclaration[] = [
   },
   {
     name: 'update_coach_app_settings',
-    description: 'Update workspace mode, speech language (en-IN, en-US, ta-IN, tanglish), voice, avatar, or spoken replies.',
+    description:
+      'Update workspace mode, speech language (en-IN, en-US, ta-IN, tanglish), voice (Female: Selvi, Suba, Sree, Kavya; Male: Arun, Akhil, Bala, Karthik), avatar, or spoken replies.',
     parameters: {
       type: Type.OBJECT,
       properties: {

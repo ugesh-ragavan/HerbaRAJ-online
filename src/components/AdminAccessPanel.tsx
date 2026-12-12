@@ -148,7 +148,7 @@ export const AccountAccessSettingsCard: React.FC<AccountAccessSettingsCardProps>
               setUpgradeKey(normalizeActivationKey(e.target.value));
               setError(null);
             }}
-            placeholder="e.g. UG3010"
+            placeholder="e.g. HERBA0"
             className="w-full rounded-xl border border-soft-border bg-white px-3.5 py-2 text-sm font-mono font-bold tracking-[0.2em] uppercase text-deep-forest focus:outline-none focus:border-rich-moss"
           />
         </div>
